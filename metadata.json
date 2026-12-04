@@ -1,0 +1,6 @@
+{
+  "name": "PokéRealm",
+  "description": "Offline-capable Pokémon adventure RPG with touch world exploration, turn-based battles, capture mechanics, team evolution, and Pokédex sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

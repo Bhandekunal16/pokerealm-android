@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Disable cloud/auto-backup of Room databases, DataStore sync preferences, and auth sharedprefs
+   so signed-out or deleted accounts and stale sync revisions never resurrect across reinstalls.
+   Cloud save restore is managed explicitly via authenticated Cloud Firestore synchronization.
+-->
+<full-backup-content>
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>

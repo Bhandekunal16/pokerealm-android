@@ -1,0 +1,230 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isIntRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoUrl', 'trainerName',
+          'badges', 'totalCaught', 'syncVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoUrl', 'trainerName',
+          'badges', 'totalCaught', 'syncVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isNonEmptyString(data.displayName, 80)
+        && isBoundedString(data.email, 160)
+        && isBoundedString(data.photoUrl, 500)
+        && isNonEmptyString(data.trainerName, 24)
+        && isIntRange(data.badges, 0, 4)
+        && isIntRange(data.totalCaught, 0, 10000)
+        && data.syncVersion is int && data.syncVersion >= 1
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProgressDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'trainerName', 'coins', 'badges', 'stepsWalked',
+          'battlesWon', 'pokemonCaught', 'currentZoneId', 'playerX', 'playerY',
+          'achievementsJson', 'pokedexJson', 'localLastSavedAt', 'syncVersion', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'trainerName', 'coins', 'badges', 'stepsWalked',
+          'battlesWon', 'pokemonCaught', 'currentZoneId', 'playerX', 'playerY',
+          'achievementsJson', 'pokedexJson', 'pokedexChunkCount',
+          'localLastSavedAt', 'syncVersion', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isNonEmptyString(data.trainerName, 24)
+        && isIntRange(data.coins, 0, 100000000)
+        && isIntRange(data.badges, 0, 4)
+        && isIntRange(data.stepsWalked, 0, 100000000)
+        && isIntRange(data.battlesWon, 0, 10000000)
+        && isIntRange(data.pokemonCaught, 0, 100000)
+        && isNonEmptyString(data.currentZoneId, 48)
+        && isIntRange(data.playerX, 0, 20)
+        && isIntRange(data.playerY, 0, 20)
+        && isBoundedString(data.achievementsJson, 32768)
+        && isBoundedString(data.pokedexJson, 200000)
+        && (!('pokedexChunkCount' in data) || isIntRange(data.pokedexChunkCount, 0, 50))
+        && data.localLastSavedAt is int && data.localLastSavedAt >= 0
+        && data.syncVersion is int && data.syncVersion >= 1
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInventoryDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'itemsJson', 'itemCount', 'syncVersion', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'itemsJson', 'itemCount', 'syncVersion', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isBoundedString(data.itemsJson, 65536)
+        && isIntRange(data.itemCount, 0, 100)
+        && data.syncVersion is int && data.syncVersion >= 1
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTeamDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'pokemonJson', 'ownedCount', 'syncVersion', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'pokemonJson', 'pokemonChunkCount', 'ownedCount', 'syncVersion', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isBoundedString(data.pokemonJson, 262144)
+        && (!('pokemonChunkCount' in data) || isIntRange(data.pokemonChunkCount, 0, 50))
+        && isIntRange(data.ownedCount, 0, 500)
+        && data.syncVersion is int && data.syncVersion >= 1
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdventureDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'adventureJson', 'discoveredCount', 'completedQuestsCount',
+          'syncVersion', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'adventureJson', 'discoveredCount', 'completedQuestsCount',
+          'syncVersion', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isBoundedString(data.adventureJson, 131072)
+        && isIntRange(data.discoveredCount, 0, 100)
+        && isIntRange(data.completedQuestsCount, 0, 100)
+        && data.syncVersion is int && data.syncVersion >= 1
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDataChunkDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'chunkIndex', 'dataJson', 'syncVersion', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'chunkIndex', 'dataJson', 'syncVersion', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isIntRange(data.chunkIndex, 0, 49)
+        && isNonEmptyString(data.dataJson, 262144)
+        && data.syncVersion is int && data.syncVersion >= 1
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserAccount(incoming(), userId);
+      allow update: if isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().syncVersion > existing().syncVersion
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoUrl', 'trainerName',
+          'badges', 'totalCaught', 'syncVersion', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId);
+
+      match /gameData/progress {
+        allow get: if isOwner(userId);
+        allow list: if false;
+        allow create: if isOwner(userId) && isValidProgressDoc(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidProgressDoc(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().syncVersion == existing().syncVersion + 1;
+        allow delete: if isOwner(userId);
+
+        match /pokedexChunks/{chunkId} {
+          allow get, list: if isOwner(userId);
+          allow create: if isOwner(userId) && isValidDataChunkDoc(incoming(), userId);
+          allow update: if isOwner(userId)
+            && isValidDataChunkDoc(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().chunkIndex == existing().chunkIndex
+            && incoming().syncVersion > existing().syncVersion;
+          allow delete: if isOwner(userId);
+        }
+      }
+
+      match /gameData/inventory {
+        allow get: if isOwner(userId);
+        allow list: if false;
+        allow create: if isOwner(userId) && isValidInventoryDoc(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidInventoryDoc(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().syncVersion == existing().syncVersion + 1;
+        allow delete: if isOwner(userId);
+      }
+
+      match /gameData/team {
+        allow get: if isOwner(userId);
+        allow list: if false;
+        allow create: if isOwner(userId) && isValidTeamDoc(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidTeamDoc(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().syncVersion == existing().syncVersion + 1;
+        allow delete: if isOwner(userId);
+
+        match /pokemonChunks/{chunkId} {
+          allow get, list: if isOwner(userId);
+          allow create: if isOwner(userId) && isValidDataChunkDoc(incoming(), userId);
+          allow update: if isOwner(userId)
+            && isValidDataChunkDoc(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().chunkIndex == existing().chunkIndex
+            && incoming().syncVersion > existing().syncVersion;
+          allow delete: if isOwner(userId);
+        }
+      }
+
+      match /gameData/adventure {
+        allow get: if isOwner(userId);
+        allow list: if false;
+        allow create: if isOwner(userId) && isValidAdventureDoc(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidAdventureDoc(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().syncVersion > existing().syncVersion;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

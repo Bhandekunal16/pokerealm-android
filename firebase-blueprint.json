@@ -1,0 +1,312 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated PokéRealm trainer account profile and sync metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account or trainer display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Authenticated email address."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Avatar photo URL if provided."
+        },
+        "trainerName": {
+          "type": "string",
+          "description": "In-game trainer name."
+        },
+        "badges": {
+          "type": "integer",
+          "description": "Regional badges earned (0-4)."
+        },
+        "totalCaught": {
+          "type": "integer",
+          "description": "Total Pokémon caught."
+        },
+        "syncVersion": {
+          "type": "integer",
+          "description": "Monotonic cloud save version counter."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoUrl",
+        "trainerName",
+        "badges",
+        "totalCaught",
+        "syncVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameProgress": {
+      "title": "GameProgress",
+      "description": "Trainer world coordinates, coins, badges, achievements, and Pokédex completion state.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner UID."
+        },
+        "trainerName": {
+          "type": "string"
+        },
+        "coins": {
+          "type": "integer"
+        },
+        "badges": {
+          "type": "integer"
+        },
+        "stepsWalked": {
+          "type": "integer"
+        },
+        "battlesWon": {
+          "type": "integer"
+        },
+        "pokemonCaught": {
+          "type": "integer"
+        },
+        "currentZoneId": {
+          "type": "string"
+        },
+        "playerX": {
+          "type": "integer"
+        },
+        "playerY": {
+          "type": "integer"
+        },
+        "achievementsJson": {
+          "type": "string"
+        },
+        "pokedexJson": {
+          "type": "string"
+        },
+        "pokedexChunkCount": {
+          "type": "integer",
+          "description": "Optional number of Pokédex subcollection chunks when payload exceeds inline threshold."
+        },
+        "localLastSavedAt": {
+          "type": "integer"
+        },
+        "syncVersion": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "trainerName",
+        "coins",
+        "badges",
+        "stepsWalked",
+        "battlesWon",
+        "pokemonCaught",
+        "currentZoneId",
+        "playerX",
+        "playerY",
+        "achievementsJson",
+        "pokedexJson",
+        "localLastSavedAt",
+        "syncVersion",
+        "updatedAt"
+      ]
+    },
+    "GameInventory": {
+      "title": "GameInventory",
+      "description": "Trainer bag items snapshot.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string"
+        },
+        "itemsJson": {
+          "type": "string"
+        },
+        "itemCount": {
+          "type": "integer"
+        },
+        "syncVersion": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "itemsJson",
+        "itemCount",
+        "syncVersion",
+        "updatedAt"
+      ]
+    },
+    "GameTeam": {
+      "title": "GameTeam",
+      "description": "Trainer party and PC storage Pokémon roster.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string"
+        },
+        "pokemonJson": {
+          "type": "string"
+        },
+        "pokemonChunkCount": {
+          "type": "integer",
+          "description": "Optional number of Pokémon subcollection chunks when payload exceeds inline threshold."
+        },
+        "ownedCount": {
+          "type": "integer"
+        },
+        "syncVersion": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "pokemonJson",
+        "ownedCount",
+        "syncVersion",
+        "updatedAt"
+      ]
+    },
+    "AdventureProgress": {
+      "title": "AdventureProgress",
+      "description": "Open-world Adventure Mode exploration, puzzles, treasures, quests, and legendary discoveries.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string"
+        },
+        "adventureJson": {
+          "type": "string"
+        },
+        "discoveredCount": {
+          "type": "integer"
+        },
+        "completedQuestsCount": {
+          "type": "integer"
+        },
+        "syncVersion": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "adventureJson",
+        "discoveredCount",
+        "completedQuestsCount",
+        "syncVersion",
+        "updatedAt"
+      ]
+    },
+    "DataChunk": {
+      "title": "DataChunk",
+      "description": "Element-aligned JSON chunk for oversized Pokédex or team saves.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string"
+        },
+        "chunkIndex": {
+          "type": "integer"
+        },
+        "dataJson": {
+          "type": "string"
+        },
+        "syncVersion": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "chunkIndex",
+        "dataJson",
+        "syncVersion",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "User account profile document owned exclusively by the authenticated user."
+    },
+    "/users/{userId}/gameData/progress": {
+      "schema": {
+        "$ref": "#/entities/GameProgress"
+      },
+      "description": "Cloud progress & Pokédex save for the trainer."
+    },
+    "/users/{userId}/gameData/progress/pokedexChunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/DataChunk"
+      },
+      "description": "Element-aligned Pokédex save chunks when Pokédex payload exceeds inline limit."
+    },
+    "/users/{userId}/gameData/inventory": {
+      "schema": {
+        "$ref": "#/entities/GameInventory"
+      },
+      "description": "Cloud bag inventory snapshot for the trainer."
+    },
+    "/users/{userId}/gameData/team": {
+      "schema": {
+        "$ref": "#/entities/GameTeam"
+      },
+      "description": "Cloud owned Pokémon party & storage roster."
+    },
+    "/users/{userId}/gameData/team/pokemonChunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/DataChunk"
+      },
+      "description": "Element-aligned team Pokémon chunks when roster exceeds inline limit."
+    },
+    "/users/{userId}/gameData/adventure": {
+      "schema": {
+        "$ref": "#/entities/AdventureProgress"
+      },
+      "description": "Cloud open-world Adventure Mode progress and quest log."
+    }
+  }
+}
