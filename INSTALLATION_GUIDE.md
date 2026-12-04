@@ -110,3 +110,9 @@ Please report bugs or installation issues via the repository's issue tracker:
 `https://github.com/<owner>/<repo>/issues` *(placeholder — replace with live URL after publishing)*
 
 Include your **Android version**, **device model**, **app version (`1.0.0` / code `4`)**, and steps to reproduce.
+
+---
+
+## Credits & Acknowledgements
+
+PokéRealm uses Pokémon data via **Free API Server** ([https://free-api-server.vercel.app/](https://free-api-server.vercel.app/)), backed upstream by **PokéAPI** ([https://pokeapi.co/](https://pokeapi.co/)). Pokémon names, characters, designs, and trademarks belong to **The Pokémon Company, Nintendo, Game Freak, and Creatures Inc.** PokéRealm is an independent, unofficial fan-made project. See `CREDITS.md` or **Settings → Credits & Acknowledgements** in-game for full details.

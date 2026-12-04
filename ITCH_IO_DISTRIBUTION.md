@@ -86,8 +86,9 @@ This document provides ready-to-paste metadata, copy, asset specifications, and 
 - Uninstalling removes local Guest saves unless synced to a linked Google account.
 
 ### Acknowledgements & Credits
-- **Pokémon Universe & Characters:** We sincerely appreciate The Pokémon Company and the creators and rights holders of the Pokémon franchise for creating the Pokémon universe that inspired this project. PokéRealm is an independent, unofficial fan-made project. All Pokémon names, characters, designs, and trademarks belong to their respective owners. PokéRealm is **not** affiliated with, endorsed by, sponsored by, or officially connected to The Pokémon Company, Nintendo, Game Freak, or Creatures Inc.
-- **API Services — Free API Server:** Special thanks to Free API Server (https://free-api-server.vercel.app/) for providing accessible API services used during development to load species, move, ability, and type metadata. Free API Server does not own Pokémon IP, and no sponsorship or official endorsement is implied.
+- **Free API Server:** Special thanks to the developer of Free API Server (https://free-api-server.vercel.app/) for providing the intermediary API service that supports PokéRealm. Free API Server does not own PokéAPI or Pokémon IP.
+- **PokéAPI:** PokéRealm uses Pokémon data made available through PokéAPI (https://pokeapi.co/), upstream of Free API Server, and loads cached sprite/artwork references from the community `PokeAPI/sprites` repository. PokéAPI's server code is BSD 3-Clause; PokéAPI does not own Pokémon characters, artwork, or trademarks.
+- **Pokémon Universe & Characters:** We acknowledge The Pokémon Company and the creators and rights holders of the Pokémon franchise. PokéRealm is an independent, unofficial fan-made project. All Pokémon names, characters, designs, and trademarks belong to their respective owners. PokéRealm is **not** affiliated with, endorsed by, sponsored by, or officially connected to The Pokémon Company, Nintendo, Game Freak, or Creatures Inc.
 - See `CREDITS.md` (and in-game **Settings → Credits & Acknowledgements**) for open-source library licenses and full asset attributions.
 
 ### Support & Feedback

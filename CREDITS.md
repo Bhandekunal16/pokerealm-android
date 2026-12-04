@@ -5,50 +5,84 @@
 
 ---
 
-## Pokémon Universe & Characters
+## API Data Chain
 
-We would like to express our sincere appreciation to The Pokémon Company and the creators and rights holders of the Pokémon franchise for creating the wonderful Pokémon universe that has inspired generations of players.
+```text
+PokéRealm Android Application
+           │
+           ├── REST Metadata (HTTPS via Retrofit / PokemonApiService.kt)
+           │      ▼
+           │   Free API Server (https://free-api-server.vercel.app/)
+           │      ▼
+           │   PokéAPI (https://pokeapi.co/)  [upstream data source]
+           │
+           └── Sprite & Official Artwork URLs (loaded & cached via Coil)
+                  ▼
+               PokeAPI/sprites repository (raw.githubusercontent.com/PokeAPI/sprites/...)
+               [SeedCatalog.kt & GameModals.kt — direct image fetches]
+```
 
-PokéRealm is an independent, unofficial fan-made project inspired by the Pokémon universe. The Pokémon names, characters, designs, trademarks and other related intellectual property belong to their respective owners.
-
-We are grateful for the creativity and imagination behind this universe, which inspired us to build this project.
-
-PokéRealm is not affiliated with, endorsed by, sponsored by, or officially connected to The Pokémon Company, Nintendo, Game Freak or Creatures Inc.
-
-> **Important:** This acknowledgement expresses appreciation only. It does **not** claim development assistance, approval, sponsorship, or licensing from The Pokémon Company, Nintendo, Game Freak, or Creatures Inc., and it does **not** grant permission to distribute copyrighted or trademarked assets.
+*(Note: PokéRealm makes **zero** direct REST calls to `pokeapi.co`. All structured catalog requests go through Free API Server, which uses PokéAPI upstream, while starter/evolution fallback artwork and sprite URLs reference `raw.githubusercontent.com/PokeAPI/sprites/` directly.)*
 
 ---
 
-## API Services — Free API Server
+## Special Thanks — Free API Server
 
-Special thanks to the Free API Server project for providing API services that helped support the development of PokéRealm.
+We extend our sincere thanks to the developer of Free API Server for providing the API service that supports PokéRealm.
 
-We appreciate the work behind making accessible API resources available to developers and hobby projects.
+Your contribution helped us integrate Pokémon-related data into our game and made our development process easier.
 
-- **Website:** https://free-api-server.vercel.app/
+We appreciate your effort in making API resources accessible to developers and independent projects.
 
-Thank you for supporting the developer community and helping make projects like PokéRealm possible.
+- **Website:** [https://free-api-server.vercel.app/](https://free-api-server.vercel.app/)
 
-### Verified API Integration in PokéRealm
+### Verified Free API Server Integration (`PokemonApiService.kt`)
 
-PokéRealm accesses Free API Server directly over **HTTPS** via Retrofit (`PokemonApiService.kt`, configured through `BuildConfig.POKEMON_API_BASE_URL` with `https://free-api-server.vercel.app/` as default), wrapped by `PokemonCatalogRepository`, `CatalogSyncWorker`, and `GameRepository` with Room (`v7`) acting as the offline-first cache:
+Configured via `BuildConfig.POKEMON_API_BASE_URL` (default `https://free-api-server.vercel.app/`, HTTPS enforced by `normalizeBaseUrl`), consumed by `PokemonCatalogRepository`, `CatalogSyncWorker`, and `GameRepository`:
 
-| Method | Endpoint & Query | Data Provided | Dependent Features |
+| Retrofit Method | Endpoint & Query | Data Provided | Dependent Features |
 | :--- | :--- | :--- | :--- |
 | `getPokemonList` | `GET /pokemon?type=pokemon&limit={limit}&offset={offset}` | Paginated species listing | Full Pokédex catalog sync (`CatalogSyncWorker`, Paging 3 grid) |
-| `getPokemonDetail` | `GET /pokemon?type=pokemon&value={speciesId}` | Species stats, types, moves, abilities, sprite/artwork references | Pokédex detail view, `PlayablePokemonMapper` enrichment |
-| `getMoveDetail` | `GET /pokemon?type=move&value={slug}` | Move metadata cached in `moves_cache` | Battle move info & move-learning enrichment |
-| `getAbilityDetail` | `GET /pokemon?type=ability&value={slug}` | Ability descriptions/metadata cached in `abilities_cache` | Pokémon info dialogs & ability lookups |
-| `getTypeDetail` | `GET /pokemon?type=type&value={typeName}` | Elemental type classification lists | Pokédex 18-type filtering |
+| `getPokemonDetail` | `GET /pokemon?type=pokemon&value={speciesId}` | Species stats, types, moves, abilities, sprite/artwork URLs | Pokédex details & `PlayablePokemonMapper` enrichment |
+| `getMoveDetail` | `GET /pokemon?type=move&value={slug}` | Move power, accuracy, PP, type, category & description | Cached in `moves_cache` for battle & move learning |
+| `getAbilityDetail` | `GET /pokemon?type=ability&value={slug}` | Ability descriptions & metadata | Cached in `abilities_cache` for Pokémon info dialogs |
+| `getTypeDetail` | `GET /pokemon?type=type&value={typeName}` | Elemental type member lists | Pokédex 18-type filtering |
 
-- **Usage / Attribution Terms:** No separate license or mandatory attribution text from Free API Server is bundled in this repository. Please check https://free-api-server.vercel.app/ for current rate limits or terms of service.
-- **IP Clarification:** Free API Server does **not** own Pokémon characters, Pokémon artwork, or Pokémon intellectual property. No sponsorship, partnership, or official endorsement by Free API Server is claimed.
+- **Caching, Error Handling & Offline Fallback:** `PokemonCatalogRepository` uses a persistent cache-first **Room (`v7`)** database (`30`-day `CatalogCachePolicy` TTL), `syncMutex`, single-flight deduplication (`detailInFlightMap`, `moveInFlightMap`, `abilityInFlightMap`), retry backoff (`fetchWithRetry`), and automatic offline fallback to `SeedCatalog` + `PlayablePokemonMapper`.
+- **Ownership Clarification:** Free API Server does **not** own PokéAPI, nor does it own Pokémon characters, artwork, or trademarks. No official public license document for `free-api-server.vercel.app` is bundled in this repository; confirm any rate-limit or attribution preferences directly with the operator.
 
 ---
 
-## Open-Source Libraries & Frameworks
+## Data Source — PokéAPI
 
-The following active dependencies and build plugins are confirmed in `app/build.gradle.kts` and `gradle/libs.versions.toml`:
+PokéRealm uses Pokémon data made available through **PokéAPI**, a community-maintained Pokémon data API.
+
+We sincerely appreciate the PokéAPI contributors and maintainers for building and maintaining this resource for developers.
+
+- **Website:** [https://pokeapi.co/](https://pokeapi.co/)
+- **Documentation:** [https://pokeapi.co/docs/v2](https://pokeapi.co/docs/v2)
+
+### PokéAPI Attribution & Fair Use Review
+
+- **Fair Use Policy & Caching:** PokéAPI's Fair Use Policy requires developers to *"locally cache resources whenever you request them"* and avoid excessive uncached requests. PokéRealm satisfies this locally via persistent Room (`v7`) caching (`30`-day TTL), single-flight in-flight request deduplication, WorkManager periodic sync skipping valid caches, and Coil's RAM (25%) + disk (100 MB) image cache.
+- **Source Code License vs. Content Rights:** PokéAPI's server source code is open-source under the **BSD 3-Clause License** (Paul Hallett and PokéAPI contributors). That license covers **PokéAPI's software code only** — it does **not** grant copyright or trademark rights to Pokémon names, characters, descriptions, artwork, or sprites.
+- **Direct Sprite References:** `SeedCatalog.kt` (lines 16 & 19) and `GameModals.kt` (line 280) reference official artwork and sprite PNGs hosted in the community `PokeAPI/sprites` repository (`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/...`).
+
+---
+
+## Pokémon Universe & Intellectual Property
+
+We acknowledge **The Pokémon Company** and the respective creators and rights holders of the Pokémon franchise.
+
+Pokémon names, characters, designs, trademarks and related intellectual property belong to their respective owners.
+
+PokéRealm is an independent project and is not affiliated with, endorsed by, sponsored by or officially connected to **The Pokémon Company, Nintendo, Game Freak or Creatures Inc.**
+
+---
+
+## Open-Source Libraries
+
+Active runtime, build, and test dependencies verified from `app/build.gradle.kts` and `gradle/libs.versions.toml`:
 
 | Library / Framework | Version | Provider | Standard License |
 | :--- | :--- | :--- | :--- |
@@ -79,37 +113,29 @@ The following active dependencies and build plugins are confirmed in `app/build.
 | Robolectric *(test)* | `4.16.1` | Robolectric Contributors | MIT |
 | AndroidX Test (`core` `1.6.1`, `junit` `1.3.0`, `runner` `1.6.2`, `espresso-core` `3.7.0`) *(test)* | See left | Google / AndroidX | Apache-2.0 |
 
-*(Note: Verify individual artifact licenses from Gradle dependency metadata if publishing a formal commercial legal notice bundle.)*
-
 ---
 
-## Art, Audio & Other Assets
-
-### Asset Attribution & Intellectual Property Inventory
+## Art, Audio & Third-Party Asset Inventory
 
 | Asset | Source | Rights Holder | License | Attribution | Distribution Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `app/src/main/res/font/jetbrains_mono.ttf` | Google Fonts / JetBrains | JetBrains s.r.o. | SIL Open Font License 1.1 | Credit JetBrains Mono (OFL 1.1) | **Verified** |
-| `app/src/main/res/font/outfit.ttf` | Google Fonts | Outfit Contributors (Rodrigo Fuenzalida / On Brand) | SIL Open Font License 1.1 | Credit Outfit (OFL 1.1) | **Verified** |
-| `app/src/main/res/font/plus_jakarta_sans.ttf` | Google Fonts | Tokotype / Plus Jakarta Sans Contributors | SIL Open Font License 1.1 | Credit Plus Jakarta Sans (OFL 1.1) | **Verified** |
-| Procedural chiptune BGM & SFX (`SoundEngine.kt`) | Synthesized at runtime (`AudioTrack`) | Project authors (no `res/raw` audio files bundled) | Original project code (`LICENSE`) | None required externally | **Verified** |
-| Procedural 2.5D tiles, buildings, chests & trainer sprites (`NatureTileRenderer`, `BuildingTileRenderer`, `ChestTileRenderer`, `TrainerSpriteSheet`) | Drawn via Jetpack Compose `Canvas` | Project authors | Original project code (`LICENSE`) | None required externally | **Needs review** *(if referencing Pokémon-style terminology/visual motifs)* |
-| `app/src/main/res/drawable/app_icon_pokerealm.jpg` & `mipmap-*/ic_launcher*.png` | Bundled project asset | Project / generated asset — inspect for derivative motifs | Unverified for third-party trademark clearance | Review required | **Needs review** |
-| `app/src/main/res/drawable/img_battle_arena.jpg` | Bundled project asset | Project / generated asset — inspect for derivative motifs | Unverified for third-party trademark clearance | Review required | **Needs review** |
-| `app/src/main/res/drawable/img_hero_adventure.jpg` | Bundled project asset | Project / generated asset — inspect for derivative motifs | Unverified for third-party trademark clearance | Review required | **Needs review** |
-| `app/src/main/res/drawable/img_world_biome.jpg` | Bundled project asset | Project / generated asset — inspect for derivative motifs | Unverified for third-party trademark clearance | Review required | **Needs review** |
-| Brand & terminology (`PokéRealm`, `Pokémon`, `Pokédex`, `Poké Ball`, `Great Ball`, `Ultra Ball`, `PokéCoins`, `Poké Mart`) | In-game strings & code | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary trademark / copyright | Non-affiliation disclaimer; permission **not** obtained | **Needs review** *(unresolved IP)* |
-| Species names, moves, abilities (`SeedCatalog.kt` & synced Room cache) | Seeded catalog + Free API Server | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary copyright / trademark | Non-affiliation disclaimer; permission **not** obtained | **Needs review** *(unresolved IP)* |
-| Remote official artwork URLs (`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/{id}.png` in `SeedCatalog.kt` & `GameModals.kt`) | PokeAPI sprites repository (GitHub) | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary copyright (PokeAPI hosts sprites but does not grant rights to Nintendo IP) | Non-affiliation disclaimer; permission **not** obtained | **Needs review** *(unresolved IP)* |
-| Remote sprite URLs (`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/{id}.png` in `SeedCatalog.kt`) | PokeAPI sprites repository (GitHub) | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary copyright | Non-affiliation disclaimer; permission **not** obtained | **Needs review** *(unresolved IP)* |
-| Live API metadata (`https://free-api-server.vercel.app/pokemon`) | Free API Server | API service: Free API Server; underlying Pokémon data: respective rights holders | Check provider website; underlying franchise data is proprietary | Credit Free API Server + non-affiliation disclaimer | **Needs review** *(unresolved IP)* |
+| `app/src/main/res/font/jetbrains_mono.ttf` | Google Fonts / JetBrains | JetBrains s.r.o. | SIL OFL 1.1 | Credit JetBrains Mono (OFL 1.1) | **Verified** |
+| `app/src/main/res/font/outfit.ttf` | Google Fonts | Outfit Contributors | SIL OFL 1.1 | Credit Outfit (OFL 1.1) | **Verified** |
+| `app/src/main/res/font/plus_jakarta_sans.ttf` | Google Fonts | Tokotype / Contributors | SIL OFL 1.1 | Credit Plus Jakarta Sans (OFL 1.1) | **Verified** |
+| Synthesized chiptune BGM & SFX (`SoundEngine.kt`) | Runtime generated (`AudioTrack`) | Project authors (no `res/raw` audio bundled) | Project `LICENSE` | None externally | **Verified** |
+| Procedural 2.5D tiles, buildings, chests & sprites (`Canvas`) | Original Kotlin Compose code | Project authors | Project `LICENSE` | None externally | **Needs review** *(visual motifs)* |
+| `res/drawable/app_icon_pokerealm.jpg` & `mipmap-*/ic_launcher*.png` | Bundled project asset | Unverified for trademark clearance | Unverified | Review required | **Needs review** |
+| `res/drawable/img_battle_arena.jpg`, `img_hero_adventure.jpg`, `img_world_biome.jpg` | Bundled background images | Unverified for trademark clearance | Unverified | Review required | **Needs review** |
+| Brand terms (`PokéRealm`, `Pokémon`, `Pokédex`, `Poké Ball`, `Great Ball`, `Ultra Ball`, `PokéCoins`, `Poké Mart`) | In-game strings & code | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary trademark / copyright | Non-affiliation disclaimer; permission **not** obtained | **Needs review** *(unresolved IP)* |
+| Pokémon names, moves, abilities & descriptions (`SeedCatalog.kt` & Room cache) | Seeded catalog + Free API Server → PokéAPI | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary copyright / trademark | Credit Free API Server + PokéAPI + non-affiliation notice; **no license obtained** | **Needs review** *(unresolved IP)* |
+| Official artwork (`raw.githubusercontent.com/PokeAPI/sprites/.../official-artwork/{id}.png`) | `PokeAPI/sprites` repo (`SeedCatalog.kt:16`, `GameModals.kt:280`) | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary copyright *(NOT covered by PokéAPI BSD-3 code license)* | Credit PokéAPI + non-affiliation notice; **no license obtained** | **Needs review** *(unresolved IP)* |
+| Standard sprites (`raw.githubusercontent.com/PokeAPI/sprites/.../pokemon/{id}.png`) | `PokeAPI/sprites` repo (`SeedCatalog.kt:19`) | The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK Inc. | Proprietary copyright | Credit PokéAPI + non-affiliation notice; **no license obtained** | **Needs review** *(unresolved IP)* |
+| API metadata service (`https://free-api-server.vercel.app/pokemon`) | Free API Server (upstream: PokéAPI) | Intermediary service: Free API Server; upstream API code: PokéAPI (BSD-3-Clause); franchise data: Nintendo / TPC / Creatures / Game Freak | Intermediary: check with operator; PokéAPI code: BSD-3-Clause; franchise data: proprietary | Credit Free API Server & PokéAPI | **Needs review** *(unresolved IP)* |
 
 ---
 
 ## Disclaimer
 
-PokéRealm is an independent, unofficial fan-made project.
+Acknowledging an API provider or intellectual property owner does not imply that they have endorsed, sponsored, or licensed PokéRealm.
 
-All third-party trademarks, characters and intellectual property remain the property of their respective owners.
-
-PokéRealm is not affiliated with or endorsed by the respective Pokémon rights holders.
+Third-party content remains subject to its respective ownership and licensing conditions. Free API access, attribution, and non-commercial distribution do **not** grant permission to redistribute copyrighted Pokémon assets.

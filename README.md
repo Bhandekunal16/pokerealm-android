@@ -143,34 +143,22 @@ firebase emulators:exec --only firestore "node --test firestore.test.js"
 
 ---
 
-## Acknowledgements & Credits
+## Credits & Acknowledgements
 
-Full library licenses and the asset attribution inventory are available in [`CREDITS.md`](CREDITS.md) and in-game under **Settings → Credits & Acknowledgements**.
+Full library licenses, the API data chain, and the asset attribution inventory are available in [`CREDITS.md`](CREDITS.md) and in-game under **Settings → Credits & Acknowledgements**.
 
-### Pokémon Universe & Characters
+- **Free API Server** — [https://free-api-server.vercel.app/](https://free-api-server.vercel.app/): Special thanks to the developer of Free API Server for providing the intermediary HTTPS API service (`GET /pokemon` endpoints for species lists, species details, moves, abilities, and types) that supports PokéRealm. Free API Server does **not** own PokéAPI or Pokémon intellectual property.
+- **PokéAPI** — [https://pokeapi.co/](https://pokeapi.co/): PokéRealm uses Pokémon data made available through PokéAPI (upstream of Free API Server) and loads cached sprite/artwork URLs from the community `PokeAPI/sprites` repository. We sincerely appreciate the PokéAPI contributors and maintainers. PokéAPI's server code is licensed under BSD 3-Clause; PokéAPI does **not** own Pokémon characters, artwork, or trademarks.
+- **Pokémon Universe & Intellectual Property:** We acknowledge The Pokémon Company and the respective creators and rights holders of the Pokémon franchise. Pokémon names, characters, designs, trademarks, and related intellectual property belong to their respective owners.
 
-We would like to express our sincere appreciation to The Pokémon Company and the creators and rights holders of the Pokémon franchise for creating the wonderful Pokémon universe that has inspired generations of players.
-
-PokéRealm is an independent, unofficial fan-made project inspired by the Pokémon universe. The Pokémon names, characters, designs, trademarks and other related intellectual property belong to their respective owners.
-
-We are grateful for the creativity and imagination behind this universe, which inspired us to build this project.
-
-PokéRealm is not affiliated with, endorsed by, sponsored by, or officially connected to The Pokémon Company, Nintendo, Game Freak or Creatures Inc.
-
-### API Services — Free API Server
-
-Special thanks to the Free API Server project for providing API services (`GET /pokemon` endpoints for species lists, species details, moves, abilities, and types) that helped support the development of PokéRealm.
-
-- **Website:** https://free-api-server.vercel.app/
-
-We appreciate the work behind making accessible API resources available to developers and hobby projects. Free API Server does not own Pokémon characters, artwork, or trademarks, and no sponsorship, partnership, or endorsement is implied.
+> **Independent Fan-Project Disclaimer:** PokéRealm is an independent, unofficial fan-made project and is **not** affiliated with, endorsed by, sponsored by, or officially connected to The Pokémon Company, Nintendo, Game Freak, or Creatures Inc. Acknowledging an API provider or rights holder does not imply endorsement or licensing.
 
 ---
 
 ## License & Intellectual Property
 
 - Original source code is provided under the terms in [`LICENSE`](LICENSE) (MIT License for original code only).
-- Acknowledgements do **not** grant permission or a license to distribute third-party copyrighted assets. See [`CREDITS.md`](CREDITS.md) and [`FREE_DISTRIBUTION_RELEASE_REPORT.md`](FREE_DISTRIBUTION_RELEASE_REPORT.md) (§15) before distributing binaries publicly.
+- Attribution does **not** grant permission to distribute third-party copyrighted assets. See [`CREDITS.md`](CREDITS.md) and [`FREE_DISTRIBUTION_RELEASE_REPORT.md`](FREE_DISTRIBUTION_RELEASE_REPORT.md) before distributing binaries publicly.
 
 ---
 

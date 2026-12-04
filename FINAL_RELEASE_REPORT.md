@@ -1,146 +1,174 @@
-# PokéRealm — Final Release Report (`1.0.0`, `versionCode = 4`)
+# PokéRealm 1.0.0 — Final Release Report
 
-**Prepared:** 2026-12-03  
-**Product:** PokéRealm (`com.aistudio.pokerealm.vnxkpq`)  
-**Previous Candidate:** `1.0.0-rc.2` (`versionCode = 3`)  
-**Target Release:** `1.0.0` (`versionCode = 4`)  
-**Release Decision:** **READY AFTER SIGNING CONFIGURATION**
+**Audit Date:** 2026-12-04  
+**Distribution Channels:** GitHub Releases (`v1.0.0`) & itch.io (Free Android APK)  
+**Final Release Decision:** **`NOT READY`**
 
 ---
 
-## 1. Initial Audit
-- Audited `app/build.gradle.kts`, RC2 stabilization changes (`GameRepository.consumeItem`, `healPokemonWithPotion`, `grantAdventureReward`, `buyItem`, `CompleteAdventureQuestUseCase`, `CollectTreasureUseCase`, `GameViewModel.useItemOnPokemon`), `AndroidManifest.xml`, `app/proguard-rules.pro`, `.gitignore`, `firestore.rules`, and signing environment variables.
-- **Defects found during 1.0.0 audit:**
-  - Zero P0, P1, or P2 code defects.
-  - **Release signing requirement (environment):** `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` are `UNSET`, and `/app/applet/my-upload-key.jks` does not exist.
-- **R8 / Minification Decision:** Retained `isMinifyEnabled = false` for `1.0.0` because a minified release APK cannot be validated on a physical device against live Firebase Authentication, Credential Manager, and PokeAPI deserialization inside this headless container. Production-safe keep rules remain in `app/proguard-rules.pro` for future enablement.
+## 1. Project Identity and Version
+
+| Field | Value |
+| :--- | :--- |
+| **Application** | PokéRealm |
+| **Package / Application ID** | `com.aistudio.pokerealm.vnxkpq` *(unchanged)* |
+| **Namespace** | `com.example` *(unchanged)* |
+| **Version Name** | `1.0.0` *(unchanged)* |
+| **Version Code** | `4` *(unchanged)* |
+| **SDK Levels** | `minSdk = 24`, `targetSdk = 36`, `compileSdk = 36.1` |
+| **Architecture** | Kotlin, Jetpack Compose, Material 3, MVVM / Clean Architecture |
+| **Local Database** | Room `v7` (non-destructive migrations `MIGRATION_1_2` … `MIGRATION_6_7`) |
+| **Cloud Sync / Auth** | Firebase Auth (Google Sign-In via Credential Manager + Guest) & Cloud Firestore |
+| **API Chain** | PokéRealm → Free API Server (`https://free-api-server.vercel.app/`) → PokéAPI (`https://pokeapi.co/`) + direct `raw.githubusercontent.com/PokeAPI/sprites/` URLs |
 
 ---
 
-## 2. Changes Made
-- **`app/build.gradle.kts`**: Updated `versionCode` from `3` to `4` and `versionName` from `"1.0.0-rc.2"` to `"1.0.0"`. Preserved `applicationId`, `namespace`, `minSdk` (`24`), `targetSdk` (`36`), `compileSdk` (`36.1`), Firebase config, dependencies, and `signingConfigs`.
-- **`RELEASE_NOTES_1.0.0.md` (created)**: Production release notes, stability summary, known limitations, and installation/signing instructions.
-- **`PLAY_STORE_RELEASE_CHECKLIST.md` (created)**: Store listing copy drafts, required graphics, privacy policy & data safety declarations, permissions review, reviewer instructions, and rollout plan.
-- **`FINAL_RELEASE_REPORT.md` (created)**: This release validation report.
+## 2. Source & Configuration Audit Results
 
-*(Zero gameplay, database schema, migration, or architectural changes were made after RC2 stabilization.)*
+Inspected directly from source code and build outputs:
+
+| Check | Result | Notes |
+| :--- | :--- | :--- |
+| Application ID & version metadata | **PASS** | `com.aistudio.pokerealm.vnxkpq`, `1.0.0`, `versionCode = 4` |
+| Release manifest `debuggable` | **PASS** | `android:debuggable` absent (`false`) in merged release manifest |
+| `allowBackup` & XML exclusions | **PASS** | `android:allowBackup="false"`; `backup_rules.xml` & `data_extraction_rules.xml` exclude `database`, `sharedpref`, and `datastore/` |
+| HTTPS-only API enforcement | **PASS** | `PokemonApiService.normalizeBaseUrl` enforces `https://` |
+| Hardcoded secrets/keys scan | **PASS** | Zero private keys, passwords, or hardcoded API tokens in `app/src/main/java/` |
+| Release log PII redaction | **PASS** | `FirestoreErrorHelper.kt` logs only `operation` and exception class name when `!BuildConfig.DEBUG` |
+| Firestore security rules | **PASS** | Owner-only, deny-by-default rules verified against emulator (`5/5`) |
+| Room migrations (`1 → 7`) | **PASS** | `PokeRealmDatabase` `version = 7`, all 6 migrations registered |
+| Credits screen & HTTPS links | **PASS** | `Settings → About & Legal → Credits & Acknowledgements` (`CreditsScreen.kt`) with clickable `Intent.ACTION_VIEW` links to `https://free-api-server.vercel.app/` and `https://pokeapi.co/` |
+| ProGuard / R8 config | **INFO** | Production keep rules present in `app/proguard-rules.pro`; `isMinifyEnabled = false` retained for `1.0.0` |
+| `.gitignore` signing coverage | **PASS** | Excludes `*.jks`, `*.keystore`, `*.p12`, `*.pepk`, `signing.properties`, `keystore.properties`, `.env`, `debug.keystore` |
+
+### Discrepancies Identified vs. Prior Reports / Target Spec
+1. **Signing alias configuration:** `app/build.gradle.kts` `signingConfigs.release` reads `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD`, while fixing `keyAlias = "upload"` (it does **not** read a `KEY_ALIAS` environment variable). Kept untouched per platform signing-config preservation rules.
+2. **Missing `PRIVACY_POLICY.md`:** The target `release/` layout includes `PRIVACY_POLICY.md`, which does not exist in the repository. Intentionally **not** invented — flagged as a release blocker.
+3. **Debug APK size updated:** Earlier pre-Credits report listed `32M`; current `app/build/outputs/apk/debug/app-debug.apk` is **`33M`**.
+4. **Shared Firebase config entry:** `app/google-services.json` (`project_id = gen-lang-client-0086316612`) lists `com.aistudio.pokerealm.vnxkpq` alongside a sibling client `com.aistudio.parallax4d.kxqvzm` from the shared project (harmless; documented without altering Firebase config).
 
 ---
 
-## 3. Automated Test Results (**120 / 120 Passed, 0 Failed, 0 Skipped**)
+## 3. Automated Android Test Results (**119 / 119 Passed**)
 
-### Android Unit, Robolectric & Compose UI Suite
 - **Command:** `gradle :app:testDebugUnitTest --console=plain`
-- **Outcome:** **BUILD SUCCESSFUL** in `1m 17s` (**115 passed, 0 failed, 0 skipped, 0 warnings**)
+- **Outcome:** **BUILD SUCCESSFUL** in `43s` — **119 passed, 0 failed, 0 skipped** (clean single run)
 
 | Test Suite | Passed | Failed | Skipped | Time (s) |
 |---|---:|---:|---:|---:|
-| `AdventureRobolectricTest` | 6 | 0 | 0 | 11.206 |
-| `BattleEngineRobolectricTest` | 4 | 0 | 0 | 6.789 |
-| `BattleEngineUnitTest` | 9 | 0 | 0 | 0.071 |
-| `CatalogCacheRobolectricTest` | 10 | 0 | 0 | 4.232 |
-| `ClassicStoryProgressionRobolectricTest` | 7 | 0 | 0 | 1.338 |
-| `CloudSaveSyncRobolectricTest` | 9 | 0 | 0 | 1.152 |
-| `ExampleRobolectricTest` | 12 | 0 | 0 | 1.914 |
-| `ExampleUnitTest` | 9 | 0 | 0 | 0.027 |
-| `Phase4ProgressionRobolectricTest` | 7 | 0 | 0 | 0.838 |
-| `Phase4ProgressionUnitTest` | 5 | 0 | 0 | 0.015 |
-| `Phase5AdventureWorldRobolectricTest` | 8 | 0 | 0 | 2.738 |
-| `Phase5AdventureWorldUnitTest` | 10 | 0 | 0 | 0.116 |
-| `Phase6ComposeUiRobolectricTest` | 12 | 0 | 0 | 8.893 |
-| `Phase6SecurityAndHardeningTest` | 7 | 0 | 0 | 0.580 |
-| **Total** | **115** | **0** | **0** | — |
+| `AdventureRobolectricTest` | 6 | 0 | 0 | 9.789 |
+| `BattleEngineRobolectricTest` | 4 | 0 | 0 | 6.037 |
+| `BattleEngineUnitTest` | 9 | 0 | 0 | 0.055 |
+| `CatalogCacheRobolectricTest` | 10 | 0 | 0 | 4.197 |
+| `ClassicStoryProgressionRobolectricTest` | 7 | 0 | 0 | 1.149 |
+| `CloudSaveSyncRobolectricTest` | 9 | 0 | 0 | 0.980 |
+| `CreditsScreenRobolectricTest` | 4 | 0 | 0 | 4.384 |
+| `ExampleRobolectricTest` | 12 | 0 | 0 | 1.990 |
+| `ExampleUnitTest` | 9 | 0 | 0 | 0.035 |
+| `Phase4ProgressionRobolectricTest` | 7 | 0 | 0 | 0.888 |
+| `Phase4ProgressionUnitTest` | 5 | 0 | 0 | 0.009 |
+| `Phase5AdventureWorldRobolectricTest` | 8 | 0 | 0 | 2.763 |
+| `Phase5AdventureWorldUnitTest` | 10 | 0 | 0 | 0.136 |
+| `Phase6ComposeUiRobolectricTest` | 12 | 0 | 0 | 5.677 |
+| `Phase6SecurityAndHardeningTest` | 7 | 0 | 0 | 0.578 |
+| **Total** | **119** | **0** | **0** | — |
 
-### Firestore Security Rules Emulator Suite
+---
+
+## 4. Firestore Emulator Test Results (**5 / 5 Passed**)
+
 - **Command:** `firebase emulators:exec --only firestore "node --test firestore.test.js"`
-- **Outcome:** **PASSED** (**5 passed, 0 failed, 0 skipped**, `5.87s`)
+- **Outcome:** **PASSED** in `5.54s` — **5 passed, 0 failed, 0 skipped** (unauthenticated deny, owner CRUD & monotonic updates, chunk subcollections, cross-user deny, schema bounds & unknown-path deny).
 
 ---
 
-## 4. Physical-Device Regression Checklist (**NOT RUN** in Headless Container)
+## 5. Debug and Release Build Results
 
-No physical Android device, emulator, or ADB is available in this container. All 30 scenarios below are recorded as **NOT RUN** and must be executed by the developer on a real device using the signed `1.0.0` APK before public rollout.
-
-### Priority RC2 Stabilization Checks
-1. Repeated rapid potion taps on damaged Pokémon — **NOT RUN**
-2. Potion use when Pokémon is already at full HP — **NOT RUN**
-3. Concurrent inventory consumption (store/bag/battle) — **NOT RUN**
-4. Quest reward double-tap — **NOT RUN**
-5. Treasure collection double-tap — **NOT RUN**
-6. Application interruption during reward processing — **NOT RUN**
-7. Inventory persistence after restart — **NOT RUN**
-8. Quest completion persistence after restart — **NOT RUN**
-9. Coin and item quantity consistency — **NOT RUN**
-
-### Full Gameplay & Sync Flows
-10. Fresh installation (`1.0.0`, code `4`) — **NOT RUN**
-11. Guest authentication — **NOT RUN**
-12. Google Sign-In (Credential Manager + release SHA) — **NOT RUN**
-13. Trainer name entry — **NOT RUN**
-14. Starter selection (and reset confirmation with existing save) — **NOT RUN**
-15. Main gameplay navigation — **NOT RUN**
-16. Pokémon battle (turn order, accuracy, type chart, status, weather) — **NOT RUN**
-17. Pokémon leveling (EXP & 6-stat recalculation) — **NOT RUN**
-18. Move learning and 4-move replacement — **NOT RUN**
-19. Pokémon evolution (level, item, friendship, branching) — **NOT RUN**
-20. Classic story progression (region locks, boss victories, badges) — **NOT RUN**
-21. Adventure exploration (maps, puzzles, dungeons, shrines) — **NOT RUN**
-22. NPC interactions & availability schedules — **NOT RUN**
-23. Quest completion — **NOT RUN**
-24. Real-world clock synchronization (time, timezone, DST, resume) — **NOT RUN**
-25. Weather transitions (independent of device clock) — **NOT RUN**
-26. Offline gameplay — **NOT RUN**
-27. Firebase synchronization (pending uploads & chunked payloads) — **NOT RUN**
-28. Account switching & save isolation — **NOT RUN**
-29. Application restart — **NOT RUN**
-30. Save restoration — **NOT RUN**
+- **Debug APK:** `app/build/outputs/apk/debug/app-debug.apk` — **`33M`** (dev/debug-signed only; **not** for distribution).
+- **Release APK (`gradle :app:assembleRelease --console=plain`):**
+  - **Pre-signing tasks:** **PASSED** (`1m 36s`) — `:app:kspReleaseKotlin`, `:app:processReleaseResources`, `:app:optimizeReleaseResources`, `:app:compileReleaseKotlin`, `:app:dexBuilderRelease`, `:app:mergeDexRelease`, `:app:compileReleaseArtProfile`, `:app:lintVitalAnalyzeRelease`, `:app:lintVitalReportRelease`, `:app:lintVitalRelease`.
+  - **`:app:packageRelease`:** **FAILED (BLOCKED)** strictly because `/app/applet/my-upload-key.jks` does not exist.
+  - **Signed Release APK (`release/PokéRealm-1.0.0.apk`):** **NOT GENERATED**.
+  - **SHA-256 Checksum (`release/SHA256SUMS.txt`):** **NOT GENERATED**.
+  - **Merged Release Manifest Verified:** `package="com.aistudio.pokerealm.vnxkpq"`, `android:versionCode="4"`, `android:versionName="1.0.0"`, `android:allowBackup="false"`, `android:debuggable` absent.
+  - *(Note: KSP logged a non-fatal headless AWT stack trace before `:app:kspReleaseKotlin` completed successfully with exit code 0.)*
 
 ---
 
-## 5. Security Validation
-- **Debuggable:** Absent / `false` in merged release manifest.
-- **Backup & Data Extraction:** `android:allowBackup="false"` with explicit XML exclusions (`backup_rules.xml`, `data_extraction_rules.xml`).
-- **Network:** HTTPS-only catalog API enforcement (`PokemonApiService.normalizeBaseUrl`).
-- **Firestore Rules:** Owner-only read/write, deny-by-default fallback, strict field allowlists, schema bounds (including `coins <= 100_000_000`), and `syncVersion` checks (5/5 emulator tests passed).
-- **Logging:** Production Firestore errors omit email, display name, photo URL, and full UID (`FirestoreErrorHelper.kt`).
-- **Signing & Secrets:** No hardcoded credentials; keystore/signing patterns (`*.jks`, `*.keystore`, `*.p12`, `*.pepk`, `signing.properties`, `keystore.properties`, `.env`) excluded in `.gitignore`. No secrets printed.
+## 6. Signing Status
+
+- **Status:** **NOT CONFIGURED**
+- `KEYSTORE_PATH`: `UNSET` · `STORE_PASSWORD`: `UNSET` · `KEY_ALIAS`: `UNSET` · `KEY_PASSWORD`: `UNSET` · `my-upload-key.jks`: `MISSING`.
+- Only `debug.keystore` exists (for debug builds). No throwaway/dummy keystore was generated.
+- See **`SIGNING_SETUP_GUIDE.md`** for exact local generation (`$HOME/.pokerealm/pokerealm-upload.jks`, alias `upload`), encrypted backup instructions, recovery warnings, and signing commands.
 
 ---
 
-## 6. Release Build Results & Artifacts
-- **Debug Build (`compile_applet` / `:app:assembleDebug`):** **PASSED** (`25s`)
-  - Path: `app/build/outputs/apk/debug/app-debug.apk` (`32M`)
-- **Release APK & AAB (`gradle :app:assembleRelease :app:bundleRelease --continue --console=plain`):**
-  - Compilation, DEX, resource optimization, ART profile, `lintVitalRelease`, and `:app:packageReleaseBundle` **PASSED** (`1m 18s`).
-  - `:app:packageRelease` and `:app:signReleaseBundle` **FAILED (BLOCKED)** strictly because `/app/applet/my-upload-key.jks` does not exist.
-  - Unsigned intermediate bundle (**NOT signed / NOT for distribution**): `app/build/intermediates/intermediary_bundle/release/packageReleaseBundle/intermediary-bundle.aab` (`67M`).
-  - Signed APK (`app-release.apk`): **Not generated** (awaiting keystore).
-  - Signed AAB (`app-release.aab`): **Not generated** (awaiting keystore).
-  - Signature verification (`apksigner` / `jarsigner`): **NOT RUN** (awaiting signed artifacts).
-- **Merged Release Manifest (`app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml`):**
-  - `package="com.aistudio.pokerealm.vnxkpq"`
-  - `android:versionCode="4"`
-  - `android:versionName="1.0.0"`
-  - `android:allowBackup="false"`
-  - `android:debuggable` absent (`false`)
+## 7. APK Signature Verification Status
+
+- **Status:** **NOT RUN** (no signed release APK exists yet).
+- Tools available in SDK: `keytool`, `apksigner` (`build-tools/36.0.0`), `apkanalyzer`. Run verification steps in `SIGNING_SETUP_GUIDE.md` immediately after local signing.
 
 ---
 
-## 7. Known Limitations
-- **Verified:** All 115 JVM/Robolectric/Compose UI tests, 5/5 Firestore rules tests, Room `v7` non-destructive migrations, debug APK, release compilation/DEX/`lintVitalRelease`, merged release manifest (`1.0.0` / `4`).
-- **Not Verified / Deferred:** R8-minified runtime behavior (`isMinifyEnabled = false`), cold-start latency, GPU frame timings, and long-session memory profile.
-- **Not Run:** All 30 physical-device regression scenarios, release APK installation validation, live Google Sign-In round-trip, and API 24–25 hardware `Calendar` fallback.
-- **Blocked:** Final release signing (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`, alias `upload`).
+## 8. Firebase Fingerprint Status
+
+- **Configuration Check:** **PASS** — `app/google-services.json` exists and matches project `gen-lang-client-0086316612` / package `com.aistudio.pokerealm.vnxkpq`. `FirebaseAuthDataSource.kt` uses Jetpack Credential Manager (`GetGoogleIdOption` / `GetSignInWithGoogleOption`) + Firebase Auth (`GoogleAuthProvider`).
+- **Release SHA-1 / SHA-256 Registration:** **PENDING** (requires permanent release keystore and manual Firebase Console entry — not altered automatically).
+- **Live Authentication Verification:** **NOT RUN** (requires physical device + signed release APK + registered SHA fingerprints).
 
 ---
 
-## 8. Play Store Preparation Status
-- `PLAY_STORE_RELEASE_CHECKLIST.md` created with draft listing copy, graphics specs, data safety notes, permission justifications, reviewer access instructions, and staged rollout checklist.
-- Requires developer to provide a real Privacy Policy URL, upload graphic assets/screenshots, complete Play Console questionnaires, register release/Play App Signing SHA fingerprints in Firebase Console, and explicitly authorize submission after internal testing.
+## 9. Physical-Device Test Status
+
+- **Status:** **0 PASS / 0 FAIL / 30 NOT RUN** (no physical device, emulator, or ADB available in container).
+- Full 30-scenario test matrix with Test IDs (`PD-01`–`PD-30`), preconditions, steps, expected results, and evidence columns is saved in **`PHYSICAL_DEVICE_TEST_REPORT.md`**.
 
 ---
 
-## 9. Final Release Decision
-**READY AFTER SIGNING CONFIGURATION**
+## 10. Security Findings
 
-All 120 automated tests (115 Android + 5 Firestore rules), security/privacy checks, Room `v7` compatibility checks, debug APK packaging, release compilation, `lintVitalRelease`, merged release manifest validation (`1.0.0`, `versionCode = 4`), and production release/Play Store documentation are complete with zero P0/P1 defects. Providing the production `upload` keystore to sign `app-release.apk` and `app-release.aab`—followed by executing the 30-scenario physical-device regression checklist—is the only remaining gate before Internal Testing and Play Store submission.
+- **Critical / High / Medium Code Defects:** **None found.**
+- Verified protections: non-debuggable release, `allowBackup="false"` with explicit backup exclusions, HTTPS-only API normalization, safe `Intent.ACTION_VIEW` external HTTPS link handling rejecting `http://` & `javascript:`, owner-only Firestore rules with field allowlists and coin caps (`<= 100_000_000`), mutex-serialized atomic Room transactions, PII-redacted release error logging, and `.gitignore` coverage for signing materials.
+- **Note:** `isMinifyEnabled = false` remains enabled for `1.0.0` until minified runtime validation can be run on real hardware.
+
+---
+
+## 11. Pokémon IP Review Findings
+
+- Accurate attributions and non-affiliation disclaimers are present across **`CREDITS.md`**, **`README.md`**, **`RELEASE_NOTES_1.0.0.md`**, **`INSTALLATION_GUIDE.md`**, **`ITCH_IO_DISTRIBUTION.md`**, and the in-game **Settings → Credits & Acknowledgements** screen.
+- Credits clearly distinguish: **Free API Server** (intermediary service, `https://free-api-server.vercel.app/`), **PokéAPI** (community upstream data source, `https://pokeapi.co/`, BSD 3-Clause *code* license only), third-party open-source library licenses, and **Pokémon-owned intellectual property** (The Pokémon Company, Nintendo, Game Freak, Creatures Inc.).
+- **Unresolved IP Concerns (Developer Legal Review Required):** The app uses Pokémon names, terminology (`PokéRealm`, `Pokémon`, `Pokédex`, `Poké Ball`, `PokéCoins`, `Poké Mart`), species/move/ability data, and direct remote artwork/sprite URLs (`raw.githubusercontent.com/PokeAPI/sprites/...`). Neither Free API access, PokéAPI's BSD-3 code license, attribution, nor free non-commercial distribution grants permission to redistribute copyrighted Pokémon assets. This report does **not** make a legal clearance decision on the developer's behalf.
+
+---
+
+## 12. GitHub and itch.io Readiness
+
+- **Staged inside `release/` (no unsigned APKs or AABs):**
+  - `RELEASE_NOTES_1.0.0.md`
+  - `INSTALLATION_GUIDE.md`
+  - `CREDITS.md`
+  - `RELEASE_CHECKLIST.md`
+  - `README.txt` *(local helper — exclude from public release)*
+- **Missing from `release/`:** `PokéRealm-1.0.0.apk` (signed), `SHA256SUMS.txt`, and `PRIVACY_POLICY.md`.
+- **itch.io draft:** Ready in `ITCH_IO_DISTRIBUTION.md` (requires `630 × 500 px` cover image, 4–6 real device screenshots, live URLs replacing `<owner>/<repo>` & `<creator>`, signed APK, and checksum).
+- **Nothing has been pushed, uploaded, or published.**
+
+---
+
+## 13. Remaining Blockers
+
+1. **Permanent Release Signing & Checksum:** No release keystore is configured (`SIGNING_SETUP_GUIDE.md`).
+2. **Firebase Release SHA Fingerprints:** SHA-1 & SHA-256 of the permanent keystore must be registered in Firebase Console for live Google Sign-In.
+3. **Missing `PRIVACY_POLICY.md`:** Required for the `release/` package (intentionally not invented; must reflect the developer's real privacy commitments for Google Sign-In / Firestore data).
+4. **Physical-Device Regression Testing:** All 30 scenarios (`PD-01`–`PD-30` in `PHYSICAL_DEVICE_TEST_REPORT.md`) are `NOT RUN`.
+5. **Unresolved Pokémon IP & Trademark Review:** Developer must evaluate and resolve distribution rights for third-party Pokémon names, terms, artwork, and remote sprite URLs before public distribution (`CREDITS.md`).
+6. **Store Visual Assets & Placeholder URLs:** Screenshots, `630 × 500 px` itch.io cover image, and live repository/page URLs remain to be supplied.
+
+---
+
+## 14. Final Release Recommendation
+
+### **`NOT READY`**
+
+Automated code quality is green (**119/119** Android tests + **5/5** Firestore emulator tests passing, release compilation & `lintVitalRelease` passing, zero P0/P1 security or functional defects), and credits/attribution documentation is complete. However, material release blockers remain: **release signing**, **Firebase release SHA registration**, **missing `PRIVACY_POLICY.md`**, **30 unexecuted physical-device tests**, and **unresolved third-party Pokémon IP/licensing review**. See **`RELEASE_CHECKLIST.md`** and **`SIGNING_SETUP_GUIDE.md`** for exact step-by-step completion instructions.

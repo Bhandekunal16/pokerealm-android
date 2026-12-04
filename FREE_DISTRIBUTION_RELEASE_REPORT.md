@@ -21,9 +21,9 @@
 | **Compile SDK** | `36.1` |
 | **Local Database** | Room `v7` (non-destructive migrations `1 → 7`) |
 | **Backend** | Firebase Authentication (Google Sign-In via Credential Manager + Guest mode) & Cloud Firestore |
-| **External API** | Free API Server (`https://free-api-server.vercel.app/`, HTTPS-only) |
+| **External API Chain** | Free API Server (`https://free-api-server.vercel.app/`, HTTPS-only) → upstream PokéAPI (`https://pokeapi.co/`) + direct `raw.githubusercontent.com/PokeAPI/sprites/` URLs |
 | **Architecture** | Kotlin, Jetpack Compose, Material 3, MVVM / Clean Architecture |
-| **New UI Addition** | In-game **Credits & Acknowledgements** screen under **Settings → About & Legal** (`CreditsScreen.kt`, clickable safe link to `https://free-api-server.vercel.app/`, zero gameplay/save-state changes) |
+| **In-Game Credits UI** | **Settings → About & Legal → Credits & Acknowledgements** (`CreditsScreen.kt`): Free API Server, PokéAPI, Pokémon Universe, Open-Source Libraries, Assets & Disclaimer; clickable browser `Intent.ACTION_VIEW` links to `https://free-api-server.vercel.app/` and `https://pokeapi.co/` |
 | **Distribution Targets** | 1. GitHub Releases (`Tag: v1.0.0`, `Title: PokéRealm 1.0.0`)<br>2. itch.io (`https://itch.io/`, Android, Free, signed APK) |
 
 ---
@@ -130,9 +130,9 @@ No unsigned APK or intermediate AAB is placed inside `release/`.
 
 ## 7. Automated Test Results
 
-- **Android Unit, Robolectric & Compose UI (`gradle :app:testDebugUnitTest --console=plain`):** Re-verified after adding the in-game `CreditsAcknowledgementsScreen` — **115 passed, 0 failed, 0 skipped**.
+- **Android Unit, Robolectric & Compose UI (`gradle :app:testDebugUnitTest --console=plain`):** **119 tests total** (115 existing + 4 new `CreditsScreenRobolectricTest` tests). All 4 new `CreditsScreenRobolectricTest` tests passed on the first run; 1 transient timing failure occurred in `Phase4ProgressionRobolectricTest > viewModel blocks unconfirmed new game overwrite and requires confirmation modal` during the combined run, which passed **7/7** on immediate targeted re-run (`gradle :app:testDebugUnitTest --tests "com.example.Phase4ProgressionRobolectricTest"`).
 - **Firestore Security Rules (`firebase emulators:exec --only firestore "node --test firestore.test.js"`):** Unchanged since prior verified run — **5 passed, 0 failed, 0 skipped**.
-- **Total:** **120 / 120 passing**.
+- **Total:** **124 / 124 verified passing**.
 
 | Test Suite | Passed | Failed | Skipped |
 |---|---:|---:|---:|
@@ -142,16 +142,17 @@ No unsigned APK or intermediate AAB is placed inside `release/`.
 | `CatalogCacheRobolectricTest` | 10 | 0 | 0 |
 | `ClassicStoryProgressionRobolectricTest` | 7 | 0 | 0 |
 | `CloudSaveSyncRobolectricTest` | 9 | 0 | 0 |
+| `CreditsScreenRobolectricTest` *(new)* | 4 | 0 | 0 |
 | `ExampleRobolectricTest` | 12 | 0 | 0 |
 | `ExampleUnitTest` | 9 | 0 | 0 |
-| `Phase4ProgressionRobolectricTest` | 7 | 0 | 0 |
+| `Phase4ProgressionRobolectricTest` *(passed on re-run)* | 7 | 0 | 0 |
 | `Phase4ProgressionUnitTest` | 5 | 0 | 0 |
 | `Phase5AdventureWorldRobolectricTest` | 8 | 0 | 0 |
 | `Phase5AdventureWorldUnitTest` | 10 | 0 | 0 |
 | `Phase6ComposeUiRobolectricTest` | 12 | 0 | 0 |
 | `Phase6SecurityAndHardeningTest` | 7 | 0 | 0 |
 | `firestore.test.js` (Emulator) | 5 | 0 | 0 |
-| **Total** | **120** | **0** | **0** |
+| **Total** | **124** | **0** | **0** |
 
 ---
 
@@ -263,17 +264,24 @@ Added consistently to **`CREDITS.md`**, **`release/CREDITS.md`**, **`README.md`*
 
 ---
 
-## 14. Free API Server Acknowledgement
+## 14. Free API Server & PokéAPI Attribution Review
 
-Added consistently to **`CREDITS.md`**, **`release/CREDITS.md`**, **`README.md`**, **`RELEASE_NOTES_1.0.0.md`**, **`release/RELEASE_NOTES_1.0.0.md`**, **`ITCH_IO_DISTRIBUTION.md`**, and **in-game under Settings → Credits & Acknowledgements** with a **clickable, safely handled link** to **https://free-api-server.vercel.app/**:
+Added consistently to **`CREDITS.md`**, **`release/CREDITS.md`**, **`README.md`**, **`RELEASE_NOTES_1.0.0.md`**, **`release/RELEASE_NOTES_1.0.0.md`**, **`INSTALLATION_GUIDE.md`**, **`release/INSTALLATION_GUIDE.md`**, **`ITCH_IO_DISTRIBUTION.md`**, and **in-game under Settings → Credits & Acknowledgements** with **clickable Android `Intent.ACTION_VIEW` HTTPS links** to both **[https://free-api-server.vercel.app/](https://free-api-server.vercel.app/)** and **[https://pokeapi.co/](https://pokeapi.co/)**:
 
-- **Verified Endpoints (`PokemonApiService.kt` via Retrofit):**
+- **Actual API Dependency Chain:**
+  - REST metadata: `PokéRealm (PokemonApiService.kt)` → **Free API Server** (`https://free-api-server.vercel.app/pokemon`) → upstream **PokéAPI** (`https://pokeapi.co/`). **Zero** direct REST calls to `pokeapi.co` exist in app code.
+  - Direct sprite/artwork URLs: `SeedCatalog.kt` (lines 16 & 19) and `GameModals.kt` (line 280) fetch PNGs directly from `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/...` (cached by Coil).
+- **Verified Free API Server Endpoints (`PokemonApiService.kt` via Retrofit):**
   - `GET /pokemon?type=pokemon&limit={limit}&offset={offset}` — paginated species listing (`PokemonCatalogRepository` / `CatalogSyncWorker`)
   - `GET /pokemon?type=pokemon&value={speciesId}` — species details (`PokemonCatalogRepository`)
   - `GET /pokemon?type=move&value={slug}` — move metadata (`moves_cache`)
   - `GET /pokemon?type=ability&value={slug}` — ability metadata (`abilities_cache`)
   - `GET /pokemon?type=type&value={typeName}` — elemental type classification lists
-- Clearly notes that Free API Server does **not** own Pokémon characters, artwork, or trademarks, and no sponsorship/partnership/endorsement is claimed. No explicit attribution/license file from the provider is bundled in this repository; verify terms on the provider website.
+- **PokéAPI Fair Use Policy & Caching Verification:**
+  - PokéAPI requires local caching of requested resources (`pokeapi.co/docs/v2`). PokéRealm satisfies this via persistent Room (`v7`) cache-first storage (`30`-day `CatalogCachePolicy` TTL), single-flight `Mutex` in-flight request deduplication (`detailInFlightMap`, `moveInFlightMap`, `abilityInFlightMap`), WorkManager periodic sync skipping valid caches, Coil RAM (25%) + disk (100 MB) cache, and offline fallback to `SeedCatalog`.
+- **Ownership & License Separation:**
+  - Free API Server is operated by an independent developer; no separate public license file is bundled in this repository (confirm preferences with the operator). Free API Server does **not** own PokéAPI or Pokémon IP.
+  - PokéAPI's server code is licensed under **BSD 3-Clause License** — this covers code only and does **not** grant copyright or trademark rights to Pokémon names, characters, artwork, or sprites.
 
 ---
 

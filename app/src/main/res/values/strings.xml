@@ -42,13 +42,19 @@
     <string name="settings_about_title">About &amp; Legal</string>
     <string name="settings_about_subtitle">Acknowledgements, API credits &amp; open-source licenses</string>
     <string name="credits_title">Credits &amp; Acknowledgements</string>
-    <string name="credits_row_subtitle">Pokémon universe, Free API Server &amp; open-source libraries</string>
+    <string name="credits_row_subtitle">Free API Server, PokéAPI, Pokémon &amp; open-source libraries</string>
     <string name="credits_back_desc">Back to Settings</string>
-    <string name="credits_pokemon_heading">Pokémon Universe &amp; Characters</string>
-    <string name="credits_pokemon_body">We would like to express our sincere appreciation to The Pokémon Company and the creators and rights holders of the Pokémon franchise for creating the wonderful Pokémon universe that has inspired generations of players.\n\nPokéRealm is an independent, unofficial fan-made project inspired by the Pokémon universe. The Pokémon names, characters, designs, trademarks and other related intellectual property belong to their respective owners.\n\nWe are grateful for the creativity and imagination behind this universe, which inspired us to build this project.\n\nPokéRealm is not affiliated with, endorsed by, sponsored by, or officially connected to The Pokémon Company, Nintendo, Game Freak or Creatures Inc.</string>
-    <string name="credits_api_heading">API Services — Free API Server</string>
-    <string name="credits_api_body">Special thanks to the Free API Server project for providing API services that helped support the development of PokéRealm.\n\nWe appreciate the work behind making accessible API resources available to developers and hobby projects. In PokéRealm, this service supplies paginated species listings, Pokémon details, move metadata, ability descriptions, and elemental type listings.\n\nThank you for supporting the developer community and helping make projects like PokéRealm possible.\n\nNote: Free API Server does not own Pokémon characters, artwork, or trademarks, and no sponsorship or official partnership is implied.</string>
+    <string name="credits_api_heading">Free API Server</string>
+    <string name="credits_api_subtitle">Intermediary API service</string>
+    <string name="credits_api_body">Special thanks to the developer of Free API Server for providing the API service that supports PokéRealm.\n\nYour contribution helped us integrate Pokémon-related data (species lists, species details, moves, abilities, and types) into our game and made development easier. Free API Server does not own PokéAPI or Pokémon intellectual property, and no sponsorship or official partnership is implied.</string>
     <string name="credits_api_url">https://free-api-server.vercel.app/</string>
+    <string name="credits_pokeapi_heading">PokéAPI</string>
+    <string name="credits_pokeapi_subtitle">Upstream community data source</string>
+    <string name="credits_pokeapi_body">PokéRealm uses Pokémon data made available through PokéAPI. We appreciate the contributors and maintainers who make this resource available to developers.\n\nPokéRealm accesses PokéAPI metadata via Free API Server and loads cached sprite/artwork references from the community PokéAPI sprites repository. PokéAPI does not own Pokémon characters, artwork, or trademarks.</string>
+    <string name="credits_pokeapi_url">https://pokeapi.co/</string>
+    <string name="credits_pokemon_heading">Pokémon Universe &amp; Characters</string>
+    <string name="credits_pokemon_subtitle">Unofficial fan-made tribute</string>
+    <string name="credits_pokemon_body">We acknowledge The Pokémon Company and the respective rights holders for creating the Pokémon universe and characters that inspired this project.\n\nPokémon names, characters, designs, trademarks and related intellectual property belong to their respective owners.\n\nPokéRealm is an independent project and is not affiliated with, endorsed by, sponsored by, or officially connected to The Pokémon Company, Nintendo, Game Freak or Creatures Inc.</string>
     <string name="credits_api_open_hint">Open website in browser</string>
     <string name="credits_link_open_error">No browser app found to open this link.</string>
     <string name="credits_libraries_heading">Open-Source Libraries &amp; Frameworks</string>
@@ -56,5 +62,5 @@
     <string name="credits_assets_heading">Fonts, Art &amp; Audio Assets</string>
     <string name="credits_assets_subtitle">Typography, procedural rendering, audio &amp; external sprites</string>
     <string name="credits_disclaimer_heading">Disclaimer</string>
-    <string name="credits_disclaimer_body">PokéRealm is an independent, unofficial fan-made project. Acknowledgements do not grant a license or permission to distribute third-party copyrighted assets.\n\nAll third-party trademarks, characters and intellectual property remain the property of their respective owners. PokéRealm is not affiliated with or endorsed by the respective Pokémon rights holders.</string>
+    <string name="credits_disclaimer_body">Acknowledging an API provider or intellectual property owner does not imply that they have endorsed, sponsored, or licensed PokéRealm.\n\nThird-party content remains subject to its respective ownership and licensing conditions.</string>
 </resources>

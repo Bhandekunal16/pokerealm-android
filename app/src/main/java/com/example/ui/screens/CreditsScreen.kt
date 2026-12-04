@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,7 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -100,25 +104,50 @@ private val VERIFIED_ASSETS =
     CreditListItem("2.5D Overworld Tiles & Sprites", "Procedural Compose Canvas graphics", "Original code"),
     CreditListItem(
       "External Pokémon Artwork & Sprites",
-      "PokeAPI sprites mirror (remote URLs)",
+      "PokeAPI/sprites mirror (raw.githubusercontent.com)",
       "Third-party IP — rights belong to respective owners",
     ),
   )
+
+/** Opens an external HTTPS URL via Android's supported browser [Intent.ACTION_VIEW]. */
+internal fun openExternalHttpsUrl(context: Context, url: String): Boolean {
+  if (!url.startsWith("https://", ignoreCase = true)) return false
+  val intent =
+    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+      addCategory(Intent.CATEGORY_BROWSABLE)
+      if (context !is Activity) {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    }
+  return runCatching {
+    context.startActivity(intent)
+    true
+  }.getOrDefault(false)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreditsAcknowledgementsScreen(
   onBack: () -> Unit,
+  onOpenExternalUrl: ((String) -> Boolean)? = null,
 ) {
   BackHandler(onBack = onBack)
 
-  val uriHandler = LocalUriHandler.current
+  val context = LocalContext.current
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
   val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-  val apiUrl = stringResource(R.string.credits_api_url)
+  val freeApiUrl = stringResource(R.string.credits_api_url)
+  val pokeApiUrl = stringResource(R.string.credits_pokeapi_url)
   val linkErrorMsg = stringResource(R.string.credits_link_open_error)
+
+  val launchUrl: (String) -> Unit = { url ->
+    val opened = onOpenExternalUrl?.invoke(url) ?: openExternalHttpsUrl(context, url)
+    if (!opened) {
+      scope.launch { snackbarHostState.showSnackbar(linkErrorMsg) }
+    }
+  }
 
   Scaffold(
     modifier = Modifier.fillMaxSize().testTag("credits_screen"),
@@ -166,36 +195,16 @@ fun CreditsAcknowledgementsScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxSize().padding(innerPadding).testTag("credits_list"),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      // 1. Pokémon Universe & Characters
-      item {
-        CreditSectionCard(
-          title = stringResource(R.string.credits_pokemon_heading),
-          subtitle = "Unofficial fan-made tribute",
-          icon = Icons.Filled.AutoAwesome,
-          accentColor = GoldenCompass,
-          isDarkSurface = isDarkSurface,
-        ) {
-          Text(
-            text = stringResource(R.string.credits_pokemon_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
-          )
-        }
-      }
-
-      // 2. API Services — Free API Server
-      item {
-        val linkColor =
-          if (isDarkSurface) SapphireSky else lerp(SapphireSky, MidnightBg, 0.35f)
+      // A. Free API Server
+      item(key = "free_api_server") {
         CreditSectionCard(
           title = stringResource(R.string.credits_api_heading),
-          subtitle = "Catalog metadata & endpoint provider",
+          subtitle = stringResource(R.string.credits_api_subtitle),
           icon = Icons.Filled.Cloud,
           accentColor = SapphireSky,
           isDarkSurface = isDarkSurface,
@@ -209,62 +218,68 @@ fun CreditsAcknowledgementsScreen(
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            Surface(
-              shape = RoundedCornerShape(14.dp),
-              color = SapphireSky.copy(alpha = if (isDarkSurface) 0.16f else 0.10f),
-              border = BorderStroke(1.dp, SapphireSky.copy(alpha = 0.50f)),
-              modifier =
-                Modifier.fillMaxWidth()
-                  .defaultMinSize(minHeight = 48.dp)
-                  .clip(RoundedCornerShape(14.dp))
-                  .clickable {
-                    val opened =
-                      runCatching {
-                        uriHandler.openUri(apiUrl)
-                        true
-                      }.getOrDefault(false)
-                    if (!opened) {
-                      scope.launch { snackbarHostState.showSnackbar(linkErrorMsg) }
-                    }
-                  }
-                  .testTag("credits_free_api_link"),
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = apiUrl,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = linkColor,
-                    textDecoration = TextDecoration.Underline,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                  Text(
-                    text = stringResource(R.string.credits_api_open_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-                Icon(
-                  imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                  contentDescription = stringResource(R.string.credits_api_open_hint),
-                  tint = linkColor,
-                  modifier = Modifier.size(18.dp),
-                )
-              }
-            }
+            ExternalLinkButton(
+              url = freeApiUrl,
+              hint = stringResource(R.string.credits_api_open_hint),
+              accentColor = SapphireSky,
+              isDarkSurface = isDarkSurface,
+              testTag = "credits_free_api_link",
+              onClick = { launchUrl(freeApiUrl) },
+            )
           }
         }
       }
 
-      // 3. Open-Source Libraries & Frameworks
-      item {
+      // B. PokéAPI
+      item(key = "pokeapi") {
+        CreditSectionCard(
+          title = stringResource(R.string.credits_pokeapi_heading),
+          subtitle = stringResource(R.string.credits_pokeapi_subtitle),
+          icon = Icons.Filled.Storage,
+          accentColor = ExpCyan,
+          isDarkSurface = isDarkSurface,
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Text(
+              text = stringResource(R.string.credits_pokeapi_body),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ExternalLinkButton(
+              url = pokeApiUrl,
+              hint = stringResource(R.string.credits_api_open_hint),
+              accentColor = ExpCyan,
+              isDarkSurface = isDarkSurface,
+              testTag = "credits_pokeapi_link",
+              onClick = { launchUrl(pokeApiUrl) },
+            )
+          }
+        }
+      }
+
+      // C. Pokémon Universe & Characters
+      item(key = "pokemon_universe") {
+        CreditSectionCard(
+          title = stringResource(R.string.credits_pokemon_heading),
+          subtitle = stringResource(R.string.credits_pokemon_subtitle),
+          icon = Icons.Filled.AutoAwesome,
+          accentColor = GoldenCompass,
+          isDarkSurface = isDarkSurface,
+        ) {
+          Text(
+            text = stringResource(R.string.credits_pokemon_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp),
+          )
+        }
+      }
+
+      // D. Open-Source Libraries & Frameworks
+      item(key = "open_source_libraries") {
         CreditSectionCard(
           title = stringResource(R.string.credits_libraries_heading),
           subtitle = stringResource(R.string.credits_libraries_subtitle),
@@ -274,7 +289,11 @@ fun CreditsAcknowledgementsScreen(
         ) {
           Column(modifier = Modifier.fillMaxWidth()) {
             VERIFIED_LIBRARIES.forEachIndexed { index, entry ->
-              CreditEntryRow(entry = entry, isDarkSurface = isDarkSurface, accentColor = EmeraldMeadow)
+              CreditEntryRow(
+                entry = entry,
+                isDarkSurface = isDarkSurface,
+                accentColor = EmeraldMeadow,
+              )
               if (index < VERIFIED_LIBRARIES.lastIndex) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
               }
@@ -283,18 +302,22 @@ fun CreditsAcknowledgementsScreen(
         }
       }
 
-      // 4. Fonts, Art & Audio Assets
-      item {
+      // E. Fonts, Art & Audio Assets
+      item(key = "fonts_art_audio") {
         CreditSectionCard(
           title = stringResource(R.string.credits_assets_heading),
           subtitle = stringResource(R.string.credits_assets_subtitle),
           icon = Icons.Filled.Palette,
-          accentColor = ExpCyan,
+          accentColor = SapphireSky,
           isDarkSurface = isDarkSurface,
         ) {
           Column(modifier = Modifier.fillMaxWidth()) {
             VERIFIED_ASSETS.forEachIndexed { index, entry ->
-              CreditEntryRow(entry = entry, isDarkSurface = isDarkSurface, accentColor = ExpCyan)
+              CreditEntryRow(
+                entry = entry,
+                isDarkSurface = isDarkSurface,
+                accentColor = SapphireSky,
+              )
               if (index < VERIFIED_ASSETS.lastIndex) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
               }
@@ -303,8 +326,8 @@ fun CreditsAcknowledgementsScreen(
         }
       }
 
-      // 5. Disclaimer
-      item {
+      // F. Disclaimer
+      item(key = "disclaimer") {
         CreditSectionCard(
           title = stringResource(R.string.credits_disclaimer_heading),
           subtitle = "Intellectual property & non-affiliation notice",
@@ -322,14 +345,66 @@ fun CreditsAcknowledgementsScreen(
       }
 
       // Footer
-      item {
+      item(key = "footer") {
         Text(
-          text = "See CREDITS.md in the release package for the full asset & licensing inventory.",
+          text = "See CREDITS.md in the release package for the full API chain, licenses & asset inventory.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+          modifier = Modifier.padding(top = 2.dp, bottom = 12.dp).testTag("credits_footer"),
         )
       }
+    }
+  }
+}
+
+@Composable
+private fun ExternalLinkButton(
+  url: String,
+  hint: String,
+  accentColor: Color,
+  isDarkSurface: Boolean,
+  testTag: String,
+  onClick: () -> Unit,
+) {
+  val linkColor = if (isDarkSurface) accentColor else lerp(accentColor, MidnightBg, 0.40f)
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = accentColor.copy(alpha = if (isDarkSurface) 0.16f else 0.10f),
+    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.50f)),
+    modifier =
+      Modifier.fillMaxWidth()
+        .defaultMinSize(minHeight = 48.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .clickable(onClick = onClick)
+        .testTag(testTag),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = url,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          color = linkColor,
+          textDecoration = TextDecoration.Underline,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = hint,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Icon(
+        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+        contentDescription = "$hint: $url",
+        tint = linkColor,
+        modifier = Modifier.size(18.dp),
+      )
     }
   }
 }
