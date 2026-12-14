@@ -259,6 +259,9 @@ interface OwnedPokemonDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun updateAll(list: List<OwnedPokemonEntity>)
 
+  @Query("DELETE FROM owned_pokemon WHERE uid = :uid")
+  suspend fun deleteByUid(uid: Long): Int
+
   @Query("DELETE FROM owned_pokemon")
   suspend fun clearAll()
 }

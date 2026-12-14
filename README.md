@@ -45,10 +45,20 @@
   - **3D Treasure Chests:** 4 rarity tiers (*Common*, *Rare*, *Epic*, *Legendary*) with animated lid-opening effects and duplicate-proof reward grants.
 - **Classic Story Mode:**
   - **4 Region-Gated Biomes:** *Verdant Meadow*, *Sapphire Coast*, *Mystic Ruins*, and *Ember Ridge* (10×10 grids) with ordered boss defeats, one-time badge awards, and persistent unlock tracking.
-- **Enterable Houses & Custom Sprite Sheets:** Procedural 2.5D foliage, detailed buildings with enterable `HouseInteriorScreen`, and `4 × 3` animated trainer/NPC sprite sheets with D-Pad and tap-to-walk controls.
+- **2.5D Pixel-Art Overworld & Floating HUD Controls:**
+  - Cached crisp 16-bit pixel-art terrain and nature prop atlases (`PixelArtTerrainAtlas`, `PixelArtNaturePropsAtlas`, `PixelArtOverworldRenderer`) with organic forest biomes, layered vegetation, dimensional shadows, default **`1.0×` camera zoom**, enterable `HouseInteriorScreen`, and `4 × 3` animated trainer/NPC sprite sheets (with 3 friendly NPC palette variants).
+  - **PUBG-Style Floating Game Controls (`FloatingGameControlsHud`):** Translucent bottom-left virtual joystick (4-direction continuous input), bottom-right dynamic contextual action cluster (Heal, Shop, Talk, Open Chest, Enter Portal, Search) + Bag shortcut, and top-right zoom, expand/collapse, and minimap toggle maximizing visible map area.
 
-### 3. Turn-Based Battle, Progression & Evolution
-- **Full Battle Engine:** 18×18 elemental type effectiveness matrix, physical/special split, STAB, accuracy and PP management, speed and move-priority turn order, critical hits, status conditions, functional abilities, weather effects, and multi-Pokémon trainer rosters.
+### 3. 1v1 Turn-Based Battle, Transfer, Progression & Evolution
+- **Enhanced 1v1 Battle Engine & Classic RPG UI:**
+  - Wild and multi-Pokémon AI trainer battles (Zone Bosses in Classic Story & Dungeon Bosses in Open Adventure).
+  - 18×18 elemental type effectiveness matrix (`"It's super effective!"`, `"It's not very effective..."`, `"It had no effect!"`), physical/special split, STAB, configurable critical-hit and variance rules (`BattleRulesConfig`), accuracy and PP tracking with **Struggle** fallback, speed and move-priority turn order, status conditions, healing/drain/recoil/stat-stage move effects, functional abilities, and weather effects.
+  - **Strategic Difficulty-Based AI (`BattleAiSelector`):** Configurable `WILD_SIMPLE`, `TRAINER_STRATEGIC`, and `BOSS_TACTICAL` profiles evaluating PP, type effectiveness, STAB, healing, status, and stat moves.
+  - **Battle Items & Forced Switching:** In-battle Poké Balls, HP Potions, **Full Heal** (status cure), and **Revive** (fainted ally recovery); sprite-based party switcher with mandatory manual replacement selection when the active Pokémon faints; **RUN** disabled in trainer battles; and classic RPG animations (entrance slide-in, idle bob, attack lunge, hit shake/flash, floating damage popup, fainting drop/fade, animated HP/EXP bars).
+- **Pokémon Transfer & Duplicate XP Reward System:**
+  - Transfer unwanted Pokémon to the Professor from Party cards, PC Storage rows, or the Pokémon detail dialog with mandatory confirmation.
+  - Automatic same-species duplicate detection across **both** Active Party and PC Storage (matching `speciesId`, ignoring nicknames), with recipient selection when multiple duplicates exist.
+  - Atomic Room transaction awarding configurable bonus XP (`level × 25`, e.g., Lv.5 → 125 XP, Lv.20 → 500 XP) with full multi-level progression, stat recalculation, move learning, evolution checks, duplicate-claim guards, last-usable-Pokémon safeguards, and offline-safe cloud sync marking.
 - **Starter Selection & Progression:** Starter selection with reset confirmation when an existing save is detected, 6-stat level recalculation, level-based move learning, and interactive 4-move replacement prompts.
 - **Evolution & Items:** Level, item, friendship, and branching evolutions; Poké Ball / Great Ball / Ultra Ball capture mechanics; 6-slot active party + PC storage box; and a full-screen Poké Mart store.
 
@@ -89,6 +99,7 @@ Quick summary:
 
 ## Known Limitations (`1.0.0`)
 
+- **Single-Player Battles Only (`1.0.0`):** Battles are currently single-player against wild Pokémon and AI boss trainers (Zone Bosses in Classic Story and Dungeon Bosses in Open Adventure). Real-time player-vs-player (PvP) multiplayer is not included in `1.0.0`.
 - **Real-World Clock:** Manual time-skipping is intentionally omitted; time-specific encounters and NPC schedules follow local device time (quest-ready NPCs remain accessible via soft-lock protection).
 - **R8 Minification:** Production keep rules are configured in `app/proguard-rules.pro`, with `isMinifyEnabled = false` retained for `1.0.0` until minified runtime verification is completed on physical hardware.
 - **Offline Guest Saves:** `android:allowBackup="false"` is enforced to prevent stale save resurrection across reinstalls. Uninstalling removes local Guest data unless backed up via Google Sign-In.
@@ -106,7 +117,7 @@ Quick summary:
 | **Networking & Images** | Retrofit, OkHttp, Moshi, `org.json`, Coil Compose |
 | **Background Work** | WorkManager (`CoroutineWorker`) |
 | **Cloud & Auth** | Firebase Auth, Cloud Firestore, Jetpack Credential Manager (`GetSignInWithGoogleOption`) |
-| **Testing** | JUnit 4, Robolectric, Compose UI Testing, `kotlinx-coroutines-test`, Firebase Emulator Firestore rules tests (`115` Android + `5` Firestore = `120` passing tests) |
+| **Testing** | JUnit 4, Robolectric, Compose UI Testing, `kotlinx-coroutines-test`, Firebase Emulator Firestore rules tests (`156` Android + `5` Firestore = `161` automated tests) |
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for detailed module diagrams and design notes.
 
@@ -134,7 +145,7 @@ Key alias must be `upload`. Output: `app/build/outputs/apk/release/app-release.a
 
 ### Automated Tests
 ```bash
-# 115 Android unit, Robolectric & Compose UI tests
+# 156 Android unit, Robolectric & Compose UI tests
 gradle :app:testDebugUnitTest --console=plain
 
 # 5 Firestore security rules emulator tests

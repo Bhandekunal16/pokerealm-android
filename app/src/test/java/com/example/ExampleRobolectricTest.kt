@@ -568,7 +568,7 @@ class ExampleRobolectricTest {
     assertEquals("poke_ball", decodedInv.first().itemId)
 
     val dexEntry =
-      com.example.data.local.PokedexEntryEntity(
+      com.example.domain.model.PokedexEntry(
         speciesId = 4,
         seen = true,
         caught = true,

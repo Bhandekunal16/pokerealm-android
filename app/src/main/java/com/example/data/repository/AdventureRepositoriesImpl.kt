@@ -719,8 +719,8 @@ class AdventureProgressRepositoryImpl(
 
       val legendLocBySpecies =
         AdventureCatalog.locations
-          .filter { it.legendarySpeciesId != null }
-          .associate { it.legendarySpeciesId!! to it.id }
+          .mapNotNull { loc -> loc.legendarySpeciesId?.let { speciesId -> speciesId to loc.id } }
+          .toMap()
       dao.upsertCaughtLegendaries(
         progress.caughtLegendaryIds.map { spId ->
           CaughtLegendaryEntity(

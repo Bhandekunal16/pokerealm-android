@@ -13,9 +13,9 @@
   >
   > Features:
   > - Classic Story Mode with ordered region progression, boss battles, and badges
-  > - Adventure World with 11 interconnected locations, dungeons, puzzles, quests, and treasure chests
-  > - Turn-based battle engine with 18-type effectiveness, physical/special moves, status conditions, abilities, weather effects, and multi-opponent trainer battles
-  > - Starter selection, 6-stat leveling, move learning & replacement, and branching/item/friendship evolutions
+  > - 2.5D pixel-art Adventure World with 11 interconnected locations, floating virtual joystick & contextual HUD controls, dungeons, puzzles, quests, and treasure chests
+  > - Enhanced 1v1 turn-based battle system with 18-type effectiveness, physical/special moves, status conditions, healing/drain/recoil effects, abilities, weather, strategic AI, Full Heal & Revive items, Struggle fallback, forced switch prompts, and multi-opponent trainer battles
+  > - Starter selection, 6-stat leveling, move learning & replacement, branching/item/friendship evolutions, and Pokémon Transfer to the Professor with duplicate-species XP rewards
   > - Real-world synchronized local clock driving Morning, Day, Evening, and Night encounters and dynamic NPC schedules
   > - Searchable Pokédex with offline-first Room caching and HTTPS catalog enrichment
   > - Play offline as a Guest or sign in with Google for Cloud Firestore save backup and conflict resolution

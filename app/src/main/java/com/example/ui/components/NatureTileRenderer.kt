@@ -22,6 +22,12 @@ enum class NatureBiome {
   EMBER_VOLCANIC,
 }
 
+private val natureScratchPathA: ThreadLocal<Path> = ThreadLocal.withInitial { Path() }
+private val natureScratchPathB: ThreadLocal<Path> = ThreadLocal.withInitial { Path() }
+
+private fun acquireNaturePathA(): Path = (natureScratchPathA.get() ?: Path()).apply { rewind() }
+private fun acquireNaturePathB(): Path = (natureScratchPathB.get() ?: Path()).apply { rewind() }
+
 fun biomeFromWorldZone(zoneId: String): NatureBiome =
   when (zoneId) {
     "sapphire_coast" -> NatureBiome.COASTAL_PALM
@@ -168,15 +174,7 @@ fun DrawScope.drawRealisticTallGrass(
     )
 
     // Back row: deeper shadow blades for dense volume
-    val backBlades =
-      listOf(
-        BladeSpec(0.18f, 0.80f, 0.10f, 0.34f, 0.13f, 0.56f),
-        BladeSpec(0.36f, 0.82f, 0.31f, 0.22f, 0.33f, 0.50f),
-        BladeSpec(0.55f, 0.83f, 0.61f, 0.20f, 0.57f, 0.48f),
-        BladeSpec(0.72f, 0.81f, 0.81f, 0.30f, 0.76f, 0.53f),
-        BladeSpec(0.84f, 0.80f, 0.92f, 0.42f, 0.87f, 0.60f),
-      )
-    backBlades.forEachIndexed { idx, spec ->
+    BACK_GRASS_BLADES.forEachIndexed { idx, spec ->
       val jitter = (((seed shr (idx * 2)) and 3) - 1.5f) * 0.018f
       drawTaperedGrassBlade(
         left = left,
@@ -195,14 +193,7 @@ fun DrawScope.drawRealisticTallGrass(
     }
 
     // Mid row: lush mid-tone curved blades
-    val midBlades =
-      listOf(
-        BladeSpec(0.24f, 0.85f, 0.16f, 0.36f, 0.20f, 0.58f),
-        BladeSpec(0.43f, 0.86f, 0.39f, 0.25f, 0.41f, 0.53f),
-        BladeSpec(0.58f, 0.86f, 0.64f, 0.27f, 0.61f, 0.54f),
-        BladeSpec(0.76f, 0.84f, 0.84f, 0.38f, 0.80f, 0.59f),
-      )
-    midBlades.forEachIndexed { idx, spec ->
+    MID_GRASS_BLADES.forEachIndexed { idx, spec ->
       val jitter = (((seed shr (idx + 3)) and 3) - 1.5f) * 0.015f
       drawTaperedGrassBlade(
         left = left,
@@ -221,13 +212,7 @@ fun DrawScope.drawRealisticTallGrass(
     }
 
     // Foreground sunlit highlight blades
-    val frontBlades =
-      listOf(
-        BladeSpec(0.32f, 0.88f, 0.27f, 0.43f, 0.29f, 0.64f),
-        BladeSpec(0.51f, 0.89f, 0.54f, 0.35f, 0.52f, 0.60f),
-        BladeSpec(0.68f, 0.88f, 0.74f, 0.46f, 0.71f, 0.65f),
-      )
-    frontBlades.forEach { spec ->
+    FRONT_GRASS_BLADES.forEach { spec ->
       drawTaperedGrassBlade(
         left = left,
         top = top,
@@ -338,7 +323,7 @@ private fun DrawScope.drawBroadleafTree(
 
   // 2. Flared roots & tapered organic trunk
   val trunkPath =
-    Path().apply {
+    acquireNaturePathA().apply {
       moveTo(cx - tileW * 0.15f, top + tileH * 0.87f)
       quadraticTo(cx - tileW * 0.08f, top + tileH * 0.76f, cx - tileW * 0.075f, top + tileH * 0.50f)
       lineTo(cx + tileW * 0.075f, top + tileH * 0.50f)
@@ -365,53 +350,29 @@ private fun DrawScope.drawBroadleafTree(
 
   // 3. Multi-lobed organic foliage canopy (back shadow silhouette)
   val crownCx = cx + swayOffset
-  val backLobes =
-    listOf(
-      Triple(-0.23f, 0.44f, 0.23f),
-      Triple(0.23f, 0.44f, 0.23f),
-      Triple(-0.14f, 0.28f, 0.25f),
-      Triple(0.15f, 0.29f, 0.24f),
-      Triple(0.00f, 0.21f, 0.25f),
-      Triple(0.00f, 0.48f, 0.25f),
-    )
-  backLobes.forEach { (ox, oy, r) ->
+  CANOPY_BACK_LOBES.forEach { lobe ->
     drawCircle(
       color = canopyShadow,
-      radius = tileW * r * sizeScale,
-      center = Offset(crownCx + tileW * ox, top + tileH * oy),
+      radius = tileW * lobe.radiusFraction * sizeScale,
+      center = Offset(crownCx + tileW * lobe.offsetX, top + tileH * lobe.offsetY),
     )
   }
 
   // 4. Mid-tone leafy mounds shifted slightly upper-left toward sunlight
-  val midLobes =
-    listOf(
-      Triple(-0.18f, 0.40f, 0.19f),
-      Triple(0.17f, 0.39f, 0.18f),
-      Triple(-0.08f, 0.25f, 0.22f),
-      Triple(0.10f, 0.27f, 0.20f),
-      Triple(0.00f, 0.38f, 0.21f),
-    )
-  midLobes.forEach { (ox, oy, r) ->
+  CANOPY_MID_LOBES.forEach { lobe ->
     drawCircle(
       color = canopyMid,
-      radius = tileW * r * sizeScale,
-      center = Offset(crownCx + tileW * ox, top + tileH * oy),
+      radius = tileW * lobe.radiusFraction * sizeScale,
+      center = Offset(crownCx + tileW * lobe.offsetX, top + tileH * lobe.offsetY),
     )
   }
 
   // 5. Sunlit top-left foliage highlights
-  val lightLobes =
-    listOf(
-      Triple(-0.12f, 0.23f, 0.14f),
-      Triple(0.03f, 0.19f, 0.13f),
-      Triple(-0.18f, 0.35f, 0.11f),
-      Triple(-0.02f, 0.31f, 0.12f),
-    )
-  lightLobes.forEach { (ox, oy, r) ->
+  CANOPY_LIGHT_LOBES.forEach { lobe ->
     drawCircle(
       color = canopyLight.copy(alpha = 0.85f),
-      radius = tileW * r * sizeScale,
-      center = Offset(crownCx + tileW * ox, top + tileH * oy),
+      radius = tileW * lobe.radiusFraction * sizeScale,
+      center = Offset(crownCx + tileW * lobe.offsetX, top + tileH * lobe.offsetY),
     )
   }
 
@@ -501,7 +462,7 @@ private fun DrawScope.drawPineTier(
 ) {
   val height = baseY - apexY
   val tierPath =
-    Path().apply {
+    acquireNaturePathA().apply {
       moveTo(apexX, apexY)
       quadraticTo(apexX + halfSpan * 0.45f, apexY + height * 0.55f, apexX + halfSpan, baseY)
       quadraticTo(apexX + halfSpan * 0.45f, baseY - height * 0.08f, apexX, baseY + height * 0.05f)
@@ -520,7 +481,7 @@ private fun DrawScope.drawPineTier(
   )
 
   val leftHighlight =
-    Path().apply {
+    acquireNaturePathB().apply {
       moveTo(apexX, apexY)
       quadraticTo(apexX - halfSpan * 0.42f, apexY + height * 0.52f, apexX - halfSpan * 0.86f, baseY - height * 0.05f)
       quadraticTo(apexX - halfSpan * 0.30f, baseY - height * 0.16f, apexX, baseY - height * 0.10f)
@@ -551,7 +512,7 @@ private fun DrawScope.drawPalmTree(
 
   // Curved textured palm trunk
   val trunkPath =
-    Path().apply {
+    acquireNaturePathA().apply {
       moveTo(baseCx - tileW * 0.085f, top + tileH * 0.87f)
       quadraticTo(baseCx + leanSign * tileW * 0.02f, top + tileH * 0.58f, crownX - tileW * 0.045f, crownY)
       lineTo(crownX + tileW * 0.045f, crownY)
@@ -569,8 +530,7 @@ private fun DrawScope.drawPalmTree(
   )
 
   // Arched palm fronds radiating from crown
-  val frondAngles = listOf(-150f, -110f, -45f, -5f, 35f, 155f)
-  frondAngles.forEachIndexed { idx, deg ->
+  PALM_FROND_ANGLES.forEachIndexed { idx, deg ->
     val rad = deg * (PI / 180.0).toFloat()
     val length = tileW * (if (idx % 2 == 0) 0.38f else 0.33f)
     val endX = crownX + cos(rad) * length
@@ -581,7 +541,7 @@ private fun DrawScope.drawPalmTree(
     val perpY = cos(rad) * tileH * 0.065f
 
     val frondPath =
-      Path().apply {
+      acquireNaturePathB().apply {
         moveTo(crownX, crownY)
         quadraticTo(ctrlX + perpX, ctrlY + perpY, endX, endY)
         quadraticTo(ctrlX - perpX * 0.6f, ctrlY - perpY * 0.6f, crownX, crownY)
@@ -620,7 +580,7 @@ private fun DrawScope.drawTaperedGrassBlade(
   val cy = top + tileH * ctrlY
 
   val path =
-    Path().apply {
+    acquireNaturePathA().apply {
       moveTo(bx - halfWidth, by)
       quadraticTo(cx - halfWidth * 0.35f, cy, tx, ty)
       quadraticTo(cx + halfWidth * 0.45f, cy, bx + halfWidth, by)
@@ -637,6 +597,65 @@ private data class BladeSpec(
   val ctrlX: Float,
   val ctrlY: Float,
 )
+
+private data class CanopyLobeSpec(
+  val offsetX: Float,
+  val offsetY: Float,
+  val radiusFraction: Float,
+)
+
+private val BACK_GRASS_BLADES =
+  arrayOf(
+    BladeSpec(0.18f, 0.80f, 0.10f, 0.34f, 0.13f, 0.56f),
+    BladeSpec(0.36f, 0.82f, 0.31f, 0.22f, 0.33f, 0.50f),
+    BladeSpec(0.55f, 0.83f, 0.61f, 0.20f, 0.57f, 0.48f),
+    BladeSpec(0.72f, 0.81f, 0.81f, 0.30f, 0.76f, 0.53f),
+    BladeSpec(0.84f, 0.80f, 0.92f, 0.42f, 0.87f, 0.60f),
+  )
+
+private val MID_GRASS_BLADES =
+  arrayOf(
+    BladeSpec(0.24f, 0.85f, 0.16f, 0.36f, 0.20f, 0.58f),
+    BladeSpec(0.43f, 0.86f, 0.39f, 0.25f, 0.41f, 0.53f),
+    BladeSpec(0.58f, 0.86f, 0.64f, 0.27f, 0.61f, 0.54f),
+    BladeSpec(0.76f, 0.84f, 0.84f, 0.38f, 0.80f, 0.59f),
+  )
+
+private val FRONT_GRASS_BLADES =
+  arrayOf(
+    BladeSpec(0.32f, 0.88f, 0.27f, 0.43f, 0.29f, 0.64f),
+    BladeSpec(0.51f, 0.89f, 0.54f, 0.35f, 0.52f, 0.60f),
+    BladeSpec(0.68f, 0.88f, 0.74f, 0.46f, 0.71f, 0.65f),
+  )
+
+private val CANOPY_BACK_LOBES =
+  arrayOf(
+    CanopyLobeSpec(-0.23f, 0.44f, 0.23f),
+    CanopyLobeSpec(0.23f, 0.44f, 0.23f),
+    CanopyLobeSpec(-0.14f, 0.28f, 0.25f),
+    CanopyLobeSpec(0.15f, 0.29f, 0.24f),
+    CanopyLobeSpec(0.00f, 0.21f, 0.25f),
+    CanopyLobeSpec(0.00f, 0.48f, 0.25f),
+  )
+
+private val CANOPY_MID_LOBES =
+  arrayOf(
+    CanopyLobeSpec(-0.18f, 0.40f, 0.19f),
+    CanopyLobeSpec(0.17f, 0.39f, 0.18f),
+    CanopyLobeSpec(-0.08f, 0.25f, 0.22f),
+    CanopyLobeSpec(0.10f, 0.27f, 0.20f),
+    CanopyLobeSpec(0.00f, 0.38f, 0.21f),
+  )
+
+private val CANOPY_LIGHT_LOBES =
+  arrayOf(
+    CanopyLobeSpec(-0.12f, 0.23f, 0.14f),
+    CanopyLobeSpec(0.03f, 0.19f, 0.13f),
+    CanopyLobeSpec(-0.18f, 0.35f, 0.11f),
+    CanopyLobeSpec(-0.02f, 0.31f, 0.12f),
+  )
+
+private val PALM_FROND_ANGLES = floatArrayOf(-150f, -110f, -45f, -5f, 35f, 155f)
 
 private data class GrassPalette(
   val deep: Color,

@@ -15,6 +15,8 @@ import com.example.PokeRealmApp
 import com.example.domain.model.CatalogCachePolicy
 import java.util.concurrent.TimeUnit
 
+import kotlinx.coroutines.CancellationException
+
 class CatalogSyncWorker(
   appContext: Context,
   params: WorkerParameters,
@@ -36,8 +38,12 @@ class CatalogSyncWorker(
       )
     return if (syncRes.isSuccess) {
       // Progressively warm additional species details in background without overloading API
-      runCatching {
+      try {
         catalogRepo.enrichNextDetailBatch(batchSize = catalogRepo.cachePolicy.backgroundDetailBatchSize)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Non-fatal warm-up failure; core catalog sync already succeeded.
       }
       Result.success()
     } else {

@@ -149,8 +149,8 @@ class GameSyncRepositoryImpl(
     if (cloudBundle == null && localSnapshot != null) return SaveSyncComparison.LOCAL_NEWER
     if (cloudBundle != null && localSnapshot == null) return SaveSyncComparison.CLOUD_NEWER
 
-    val local = localSnapshot!!
-    val cloud = cloudBundle!!
+    val local = localSnapshot ?: return SaveSyncComparison.CLOUD_NEWER
+    val cloud = cloudBundle ?: return SaveSyncComparison.LOCAL_NEWER
     val sameUid = settings.syncedUid.isNotBlank() && settings.syncedUid == accountUid
     val hasLocalUncommitted =
       settings.pendingCloudSync || (settings.localRevision > settings.lastSyncedRevision)
@@ -192,19 +192,19 @@ class GameSyncRepositoryImpl(
     val revisionAtStart = currentSettings.localRevision
 
     val cloudFetchResult = remoteDataSource.fetchCloudSave(account.uid)
-    if (cloudFetchResult.isFailure) {
-      val err = cloudFetchResult.exceptionOrNull()!!
-      if (err is CloudDataCorruptedException) {
+    val fetchErr = cloudFetchResult.exceptionOrNull()
+    if (fetchErr != null) {
+      if (fetchErr is CloudDataCorruptedException) {
         if (!forceOverwrite) {
           preferences.markPendingCloudSync(true)
-          _syncStatus.value = CloudSyncStatus.Error(err.message ?: "Cloud save validation failed.")
-          return Result.failure(err)
+          _syncStatus.value = CloudSyncStatus.Error(fetchErr.message ?: "Cloud save validation failed.")
+          return Result.failure(fetchErr)
         }
       } else {
         preferences.markPendingCloudSync(true)
         _syncStatus.value =
-          CloudSyncStatus.PendingOffline(err.message ?: "Waiting for network to sync")
-        return Result.failure(err)
+          CloudSyncStatus.PendingOffline(fetchErr.message ?: "Waiting for network to sync")
+        return Result.failure(fetchErr)
       }
     }
 
@@ -236,28 +236,32 @@ class GameSyncRepositoryImpl(
         }
         SaveSyncComparison.CLOUD_NEWER,
         SaveSyncComparison.CONFLICT -> {
+          val resolvedCloud =
+            cloudBundle
+              ?: return Result.failure(CloudDataCorruptedException("Missing cloud save bundle during conflict check."))
           val conflict =
             buildConflictInfo(
               localSnapshot = snapshot,
               localAdventure = adventureProgress,
               settings = currentSettings,
-              cloudBundle = cloudBundle!!,
+              cloudBundle = resolvedCloud,
               reason =
                 if (comparison == SaveSyncComparison.CLOUD_NEWER) {
-                  "Cloud Firestore has a newer save (v${cloudBundle.syncVersion}). Review before overwriting."
+                  "Cloud Firestore has a newer save (v${resolvedCloud.syncVersion}). Review before overwriting."
                 } else {
-                  "Both this device and Cloud Save (v${cloudBundle.syncVersion}) were updated since last sync."
+                  "Both this device and Cloud Save (v${resolvedCloud.syncVersion}) were updated since last sync."
                 },
             )
           preferences.markPendingCloudSync(true)
           _syncStatus.value =
-            CloudSyncStatus.Error("Sync conflict detected with Cloud Save v${cloudBundle.syncVersion}.")
+            CloudSyncStatus.Error("Sync conflict detected with Cloud Save v${resolvedCloud.syncVersion}.")
           return Result.failure(CloudSyncConflictException(conflict))
         }
         SaveSyncComparison.INVALID_SNAPSHOT -> {
           preferences.markPendingCloudSync(true)
-          val err = CloudDataCorruptedException("Cloud snapshot is invalid or incomplete.")
-          _syncStatus.value = CloudSyncStatus.Error(err.message!!)
+          val msg = "Cloud snapshot is invalid or incomplete."
+          val err = CloudDataCorruptedException(msg)
+          _syncStatus.value = CloudSyncStatus.Error(msg)
           return Result.failure(err)
         }
         SaveSyncComparison.LOCAL_NEWER -> Unit
@@ -288,7 +292,7 @@ class GameSyncRepositoryImpl(
       return Result.success(savedVersion)
     }
 
-    val err = res.exceptionOrNull()!!
+    val err = res.exceptionOrNull() ?: IllegalStateException("Cloud upload failed.")
     return when (err) {
       is CloudSyncVersionConflictException -> {
         preferences.markPendingCloudSync(true)
@@ -354,18 +358,18 @@ class GameSyncRepositoryImpl(
       val localSnapshot = gameRepository.getFullLocalSnapshot()
       val localAdventure = adventureProgressRepository?.getProgressOnce()
       val cloudResult = remoteDataSource.fetchCloudSave(account.uid)
-      if (cloudResult.isFailure) {
-        val err = cloudResult.exceptionOrNull()!!
-        return if (err is CloudDataCorruptedException) {
-          _syncStatus.value = CloudSyncStatus.Error(err.message ?: "Invalid cloud snapshot")
+      val fetchErr = cloudResult.exceptionOrNull()
+      if (fetchErr != null) {
+        return if (fetchErr is CloudDataCorruptedException) {
+          _syncStatus.value = CloudSyncStatus.Error(fetchErr.message ?: "Invalid cloud snapshot")
           Result.success(
             LoginSyncOutcome.InvalidCloudSnapshot(
-              err.message ?: "Cloud save data is invalid or incomplete."
+              fetchErr.message ?: "Cloud save data is invalid or incomplete."
             )
           )
         } else {
-          _syncStatus.value = CloudSyncStatus.PendingOffline(err.message ?: "Offline")
-          Result.failure(err)
+          _syncStatus.value = CloudSyncStatus.PendingOffline(fetchErr.message ?: "Offline")
+          Result.failure(fetchErr)
         }
       }
 
@@ -399,29 +403,38 @@ class GameSyncRepositoryImpl(
           }
           SaveSyncComparison.LOCAL_NEWER -> {
             val pushRes = pushLocalSaveToCloud(account, forceOverwrite = false)
-            if (pushRes.isFailure) {
-              val err = pushRes.exceptionOrNull()!!
-              if (err is CloudSyncConflictException) {
-                LoginSyncOutcome.ConflictDetected(err.conflict)
+            val pushErr = pushRes.exceptionOrNull()
+            if (pushErr != null) {
+              if (pushErr is CloudSyncConflictException) {
+                LoginSyncOutcome.ConflictDetected(pushErr.conflict)
               } else {
-                throw err
+                throw pushErr
               }
             } else {
               LoginSyncOutcome.UploadedLocalToCloud
             }
           }
           SaveSyncComparison.CLOUD_NEWER -> {
-            restoreCloudSaveToLocal(cloudBundle!!)
+            val resolvedCloud =
+              cloudBundle
+                ?: return Result.failure(CloudDataCorruptedException("Missing cloud save bundle."))
+            restoreCloudSaveToLocal(resolvedCloud)
             LoginSyncOutcome.RestoredFromCloud
           }
           SaveSyncComparison.CONFLICT -> {
+            val resolvedLocal =
+              localSnapshot
+                ?: return Result.failure(IllegalStateException("Missing local save snapshot during conflict."))
+            val resolvedCloud =
+              cloudBundle
+                ?: return Result.failure(CloudDataCorruptedException("Missing cloud save bundle during conflict."))
             _syncStatus.value = CloudSyncStatus.Idle
             LoginSyncOutcome.ConflictDetected(
               buildConflictInfo(
-                localSnapshot = localSnapshot!!,
+                localSnapshot = resolvedLocal,
                 localAdventure = localAdventure,
                 settings = settings,
-                cloudBundle = cloudBundle!!,
+                cloudBundle = resolvedCloud,
               )
             )
           }

@@ -2,7 +2,6 @@ package com.example.data.firebase
 
 import android.content.Context
 import com.example.R
-import com.example.data.local.PokedexEntryEntity
 import com.example.domain.model.AdventureProgressJsonCodec
 import com.example.domain.model.CloudDataCorruptedException
 import com.example.domain.model.CloudJsonCodec
@@ -13,6 +12,7 @@ import com.example.domain.model.ExplorationProgress
 import com.example.domain.model.InventoryItem
 import com.example.domain.model.MoveJsonCodec
 import com.example.domain.model.OwnedPokemon
+import com.example.domain.model.PokedexEntry
 import com.example.domain.model.TrainerProfile
 import com.example.domain.model.UserAccount
 import com.example.domain.repository.CloudSaveRemoteDataSource
@@ -131,7 +131,7 @@ class FirestoreDataSource(appContext: Context) : CloudSaveRemoteDataSource {
       if (pokedexChunkCount !in 0..MAX_CHUNK_COUNT) {
         throw CloudDataCorruptedException("Invalid Pokédex chunk count: $pokedexChunkCount.")
       }
-      val pokedexEntries: List<PokedexEntryEntity> =
+      val pokedexEntries: List<PokedexEntry> =
         if (pokedexChunkCount > 0) {
           buildList {
             for (index in 0 until pokedexChunkCount) {
@@ -247,7 +247,7 @@ class FirestoreDataSource(appContext: Context) : CloudSaveRemoteDataSource {
     trainer: TrainerProfile,
     ownedPokemon: List<OwnedPokemon>,
     inventory: List<InventoryItem>,
-    pokedexEntries: List<PokedexEntryEntity>,
+    pokedexEntries: List<PokedexEntry>,
     expectedBaseVersion: Long?,
     adventureProgress: ExplorationProgress?,
   ): Result<Long> {
@@ -475,8 +475,22 @@ class FirestoreDataSource(appContext: Context) : CloudSaveRemoteDataSource {
   override suspend fun deleteAllUserData(uid: String): Result<Unit> {
     val path = "users/$uid"
     return try {
-      val pokedexChunkSnaps = runCatching { pokedexChunksCol(uid).get().await().documents }.getOrDefault(emptyList())
-      val pokemonChunkSnaps = runCatching { pokemonChunksCol(uid).get().await().documents }.getOrDefault(emptyList())
+      val pokedexChunkSnaps =
+        try {
+          pokedexChunksCol(uid).get().await().documents
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          emptyList()
+        }
+      val pokemonChunkSnaps =
+        try {
+          pokemonChunksCol(uid).get().await().documents
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          emptyList()
+        }
 
       val batch = firestore.batch()
       pokedexChunkSnaps.forEach { batch.delete(it.reference) }

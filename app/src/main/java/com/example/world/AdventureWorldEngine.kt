@@ -208,15 +208,20 @@ object AdventureWorldEngine {
             treasure != null &&
               treasure.requiredWeathers.isNotEmpty() &&
               weather !in treasure.requiredWeathers
-          val reason =
-            when {
-              isPuzzleSealed -> "Solve the area's puzzle first."
-              isTimeLocked ->
-                "Available during ${treasure!!.requiredTimes.joinToString("/") { it.periodDisplayName() }}."
-              isWeatherLocked ->
-                "Requires ${treasure!!.requiredWeathers.joinToString("/") { it.label }}."
-              else -> null
-            }
+        val reason =
+          when {
+            treasure == null -> null
+            treasure.requiresPuzzleId != null &&
+              treasure.requiresPuzzleId !in progress.solvedPuzzleIds ->
+              "Solve the area's puzzle first."
+            treasure.requiredTimes.isNotEmpty() &&
+              timeOfDay !in treasure.requiredTimes ->
+              "Available during ${treasure.requiredTimes.joinToString("/") { it.periodDisplayName() }}."
+            treasure.requiredWeathers.isNotEmpty() &&
+              weather !in treasure.requiredWeathers ->
+              "Requires ${treasure.requiredWeathers.joinToString("/") { it.label }}."
+            else -> null
+          }
           NearbyInteraction(
             kind = InteractionKind.CHEST,
             tileX = x,

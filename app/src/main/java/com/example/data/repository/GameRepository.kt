@@ -1,6 +1,5 @@
 package com.example.data.repository
 
-import androidx.room.withTransaction
 import com.example.data.local.InventoryItemEntity
 import com.example.data.local.OwnedPokemonEntity
 import com.example.data.local.PokeRealmDatabase
@@ -13,11 +12,11 @@ import com.example.domain.battle.StatusCondition
 import com.example.domain.model.Achievement
 import com.example.domain.model.BossVictoryOutcome
 import com.example.domain.model.ClassicStoryCatalog
-import com.example.domain.model.EvolutionRequirement
 import com.example.domain.model.InventoryItem
 import com.example.domain.model.ItemCategory
 import com.example.domain.model.OwnedPokemon
 import com.example.domain.model.PlayablePokemonMapper
+import com.example.domain.model.PokedexEntry
 import com.example.domain.model.PokemonMove
 import com.example.domain.model.PokemonSpecies
 import com.example.domain.model.RegionEntryDecision
@@ -26,10 +25,11 @@ import com.example.domain.model.StoryProgressionEngine
 import com.example.domain.model.TrainerProfile
 import com.example.domain.model.WorldZone
 import com.example.domain.progression.EvolutionEngine
-import com.example.domain.progression.EvolutionExecutionResult
-import com.example.domain.progression.MoveLearningEngine
 import com.example.domain.progression.StarterSelectionDecision
 import com.example.domain.progression.StarterSelectionEngine
+import com.example.domain.repository.AdventureRewardGateway
+import com.example.domain.usecase.PokemonTransferGateway
+import com.example.domain.usecase.TransferPokemonResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
@@ -38,55 +38,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-sealed interface StarterStartOutcome {
-  data class Started(val achievement: Achievement?) : StarterStartOutcome
-
-  data class Rejected(val message: String) : StarterStartOutcome
-}
-
-data class ExpGrantOutcome(
-  val updatedPokemon: OwnedPokemon,
-  val previousLevel: Int,
-  val newLevel: Int,
-  val evolvedTo: PokemonSpecies? = null,
-  val branchingEvolutions: List<EvolutionRequirement> = emptyList(),
-  val autoLearnedMoves: List<PokemonMove> = emptyList(),
-  val newlyQueuedMoves: List<PokemonMove> = emptyList(),
-  val achievements: List<Achievement> = emptyList(),
-)
-
-sealed interface EvolutionItemUseResult {
-  data class Evolved(
-    val updatedPokemon: OwnedPokemon,
-    val targetSpecies: PokemonSpecies,
-    val autoLearnedMoves: List<PokemonMove>,
-    val newlyQueuedMoves: List<PokemonMove>,
-    val achievements: List<Achievement>,
-  ) : EvolutionItemUseResult
-
-  data class NeedsBranchChoice(
-    val pokemon: OwnedPokemon,
-    val options: List<EvolutionRequirement>,
-    val itemId: String,
-  ) : EvolutionItemUseResult
-
-  data class Rejected(val message: String) : EvolutionItemUseResult
-}
-
-sealed interface PotionHealResult {
-  data class Healed(val pokemonName: String, val currentHp: Int, val maxHp: Int) : PotionHealResult
-
-  data class AlreadyFull(val pokemonName: String) : PotionHealResult
-
-  data object Unavailable : PotionHealResult
-}
-
 class GameRepository(
   private val db: PokeRealmDatabase,
   private val api: PokemonApiService,
   private val catalogRepository: PokemonCatalogRepository = PokemonCatalogRepository(db, api),
   private val onLocalProgressChanged: suspend () -> Unit = {},
-) {
+) : PokemonTransferGateway, AdventureRewardGateway {
   private val speciesDao = db.speciesDao()
   private val ownedDao = db.ownedPokemonDao()
   private val inventoryDao = db.inventoryDao()
@@ -94,6 +51,24 @@ class GameRepository(
   private val pokedexDao = db.pokedexDao()
   private val progressionMutex = Mutex()
   private val itemEconomyMutex = Mutex()
+
+  private val progressionDelegate =
+    GameRepositoryProgressionDelegate(
+      db = db,
+      catalogRepository = catalogRepository,
+      progressionMutex = progressionMutex,
+      getSpecies = ::getSpecies,
+      markPokedexSeenAndCaught = ::markPokedexSeenAndCaught,
+      onLocalProgressChanged = onLocalProgressChanged,
+      unlockAchievement = ::unlockAchievement,
+    )
+
+  private val economyDelegate =
+    GameRepositoryEconomyDelegate(
+      db = db,
+      itemEconomyMutex = itemEconomyMutex,
+      onLocalProgressChanged = onLocalProgressChanged,
+    )
 
   val allSpecies: Flow<List<PokemonSpecies>> =
     speciesDao.observeAllSpecies().map { list -> list.map { it.toDomain() } }
@@ -110,8 +85,10 @@ class GameRepository(
   val trainerProfile: Flow<TrainerProfile?> =
     trainerDao.observeTrainer().map { it?.toDomain() }
 
-  val pokedexEntries: Flow<Map<Int, PokedexEntryEntity>> =
-    pokedexDao.observeEntries().map { entries -> entries.associateBy { it.speciesId } }
+  val pokedexEntries: Flow<Map<Int, PokedexEntry>> =
+    pokedexDao.observeEntries().map { entries ->
+      entries.map { it.toDomain() }.associateBy { it.speciesId }
+    }
 
   suspend fun ensureSeeded() =
     withContext(Dispatchers.IO) {
@@ -131,7 +108,7 @@ class GameRepository(
     val trainer: TrainerProfile,
     val ownedPokemon: List<OwnedPokemon>,
     val inventory: List<InventoryItem>,
-    val pokedexEntries: List<PokedexEntryEntity>,
+    val pokedexEntries: List<PokedexEntry>,
   )
 
   suspend fun getFullLocalSnapshot(): LocalSaveSnapshot? =
@@ -140,7 +117,7 @@ class GameRepository(
       val owned = ownedDao.getAllOwnedOnce().map { it.toDomain() }
       if (owned.isEmpty()) return@withContext null
       val inv = inventoryDao.observeInventory().firstOrNull().orEmpty().map { it.toDomain() }
-      val dex = pokedexDao.observeEntries().firstOrNull().orEmpty()
+      val dex = pokedexDao.observeEntries().firstOrNull().orEmpty().map { it.toDomain() }
       LocalSaveSnapshot(
         trainer = trainer,
         ownedPokemon = owned,
@@ -161,7 +138,7 @@ class GameRepository(
       ownedDao.updateAll(snapshot.ownedPokemon.map { OwnedPokemonEntity.fromDomain(it) })
       val restoredInventory = snapshot.inventory.ifEmpty { SeedCatalog.initialInventory }
       inventoryDao.upsertAll(restoredInventory.map { InventoryItemEntity.fromDomain(it) })
-      snapshot.pokedexEntries.forEach { pokedexDao.upsertEntry(it) }
+      snapshot.pokedexEntries.forEach { pokedexDao.upsertEntry(PokedexEntryEntity.fromDomain(it)) }
     }
 
   suspend fun clearUserProgress() =
@@ -178,10 +155,7 @@ class GameRepository(
   ): List<PokemonSpecies> =
     withContext(Dispatchers.IO) {
       ensureSeeded()
-      val fromDb = speciesDao.getSpeciesByIds(starterIds).map { it.toDomain() }.associateBy { it.id }
-      val fromSeed = SeedCatalog.initialSpecies.associateBy { it.id }
-      val combined = fromSeed + fromDb
-      StarterCatalogConfig.filterEligibleStarters(combined, starterIds)
+      getEligibleStartersLocked(starterIds)
     }
 
   suspend fun pickWildEncounterSpecies(
@@ -423,7 +397,7 @@ class GameRepository(
       }
     }
 
-  suspend fun healParty(): Unit =
+  override suspend fun healParty(): Unit =
     withContext(Dispatchers.IO) {
       val all = ownedDao.getAllOwnedOnce().map { it.toDomain() }
       val healed =
@@ -560,342 +534,44 @@ class GameRepository(
     return Triple(outcome.updatedPokemon, outcome.evolvedTo, outcome.achievements)
   }
 
-  suspend fun grantExpDetailed(
-    pokemonUid: Long,
-    gainedExp: Int,
-  ): ExpGrantOutcome =
-    withContext(Dispatchers.IO) {
-      progressionMutex.withLock {
-        val current = ownedDao.getByUid(pokemonUid)?.toDomain() ?: error("Pokemon missing")
-        val species =
-          getSpecies(current.speciesId)?.let {
-            catalogRepository.hydrateMovesAndAbilities(it, allowNetwork = false)
-          }
-        var level = current.level
-        var exp = current.exp + gainedExp.coerceAtLeast(0)
-        var leveledUp = false
-        while (exp >= level * level * 14 && level < 100) {
-          exp -= level * level * 14
-          level++
-          leveledUp = true
-        }
+  override suspend fun awardPokemonXp(pokemonUid: Long, gainedExp: Int): OwnedPokemon =
+    grantExpDetailed(pokemonUid, gainedExp).updatedPokemon
 
-        val friendshipGain = if (leveledUp) 6 else 2
-        var updated =
-          if (leveledUp && species != null) {
-            val newMaxHp = calcStat(PlayablePokemonMapper.baseHp(species), level, isHp = true)
-            val hpDelta = (newMaxHp - current.maxHp).coerceAtLeast(0)
-            current.copy(
-              level = level,
-              exp = exp,
-              maxHp = newMaxHp,
-              currentHp =
-                if (current.isFainted) 0
-                else (current.currentHp + hpDelta).coerceIn(1, newMaxHp),
-              attack = calcStat(PlayablePokemonMapper.baseAttack(species), level, isHp = false),
-              defense = calcStat(PlayablePokemonMapper.baseDefense(species), level, isHp = false),
-              specialAttack = calcStat(PlayablePokemonMapper.baseSpecialAttack(species), level, isHp = false),
-              specialDefense = calcStat(PlayablePokemonMapper.baseSpecialDefense(species), level, isHp = false),
-              speed = calcStat(PlayablePokemonMapper.baseSpeed(species), level, isHp = false),
-              friendship = (current.friendship + friendshipGain).coerceIn(0, EvolutionEngine.MAX_FRIENDSHIP),
-            )
-          } else {
-            current.copy(
-              exp = exp,
-              friendship = (current.friendship + friendshipGain).coerceIn(0, EvolutionEngine.MAX_FRIENDSHIP),
-            )
-          }
+  suspend fun grantExpDetailed(pokemonUid: Long, gainedExp: Int): ExpGrantOutcome =
+    progressionDelegate.grantExpDetailed(pokemonUid, gainedExp)
 
-        val autoLearned = mutableListOf<PokemonMove>()
-        val newlyQueued = mutableListOf<PokemonMove>()
-        if (leveledUp && species != null) {
-          val moveRes =
-            MoveLearningEngine.processLevelProgression(
-              pokemon = updated,
-              species = species,
-              previousLevel = current.level,
-              newLevel = level,
-            )
-          updated = moveRes.updatedPokemon
-          autoLearned.addAll(moveRes.autoLearnedMoves)
-          newlyQueued.addAll(moveRes.newlyQueuedMoves)
-        }
+  override suspend fun transferPokemonAtomically(
+    targetUid: Long,
+    recipientUid: Long?,
+    xpRewardIfDuplicate: Int,
+    isInActiveBattle: Boolean,
+  ): TransferPokemonResult =
+    progressionDelegate.transferPokemonAtomically(targetUid, recipientUid, xpRewardIfDuplicate, isInActiveBattle)
 
-        var evolvedTo: PokemonSpecies? = null
-        var branchingChoices: List<EvolutionRequirement> = emptyList()
-        val unlocked = mutableListOf<Achievement>()
-
-        if (species != null) {
-          val eligibleEvolutions = EvolutionEngine.eligibleLevelOrFriendshipEvolutions(updated, species)
-          if (eligibleEvolutions.size == 1) {
-            val targetId = eligibleEvolutions.first().targetSpeciesId
-            val nextSpecies =
-              getSpecies(targetId)?.let {
-                catalogRepository.hydrateMovesAndAbilities(it, allowNetwork = false)
-              }
-            if (nextSpecies != null) {
-              val evoResult = EvolutionEngine.applyEvolution(updated, nextSpecies)
-              updated = evoResult.evolvedPokemon
-              evolvedTo = nextSpecies
-              autoLearned.addAll(evoResult.autoLearnedMoves)
-              newlyQueued.addAll(evoResult.newlyQueuedMoves)
-              markPokedexSeenAndCaught(nextSpecies.id, caught = true)
-              unlockFirstEvolveAchievement()?.let { unlocked.add(it) }
-            }
-          } else if (eligibleEvolutions.size > 1) {
-            branchingChoices = eligibleEvolutions
-          }
-        }
-
-        ownedDao.insert(OwnedPokemonEntity.fromDomain(updated))
-        onLocalProgressChanged()
-        ExpGrantOutcome(
-          updatedPokemon = updated,
-          previousLevel = current.level,
-          newLevel = updated.level,
-          evolvedTo = evolvedTo,
-          branchingEvolutions = branchingChoices,
-          autoLearnedMoves = autoLearned,
-          newlyQueuedMoves = newlyQueued,
-          achievements = unlocked,
-        )
-      }
-    }
-
-  suspend fun useEvolutionItemOnPokemon(
-    itemId: String,
-    pokemonUid: Long,
-  ): EvolutionItemUseResult =
-    withContext(Dispatchers.IO) {
-      progressionMutex.withLock {
-        val item = inventoryDao.getItem(itemId)?.toDomain()
-        if (item == null || item.quantity <= 0) {
-          return@withLock EvolutionItemUseResult.Rejected("You don't have any ${item?.name ?: itemId} left.")
-        }
-        val pokemon =
-          ownedDao.getByUid(pokemonUid)?.toDomain()
-            ?: return@withLock EvolutionItemUseResult.Rejected("Pokémon not found.")
-        val species =
-          getSpecies(pokemon.speciesId)?.let {
-            catalogRepository.hydrateMovesAndAbilities(it, allowNetwork = false)
-          } ?: return@withLock EvolutionItemUseResult.Rejected("Species metadata unavailable.")
-
-        val matching = EvolutionEngine.eligibleItemEvolutions(pokemon, species, itemId)
-        if (matching.isEmpty()) {
-          return@withLock EvolutionItemUseResult.Rejected(
-            "${item.name} has no effect on ${pokemon.displayName}."
-          )
-        }
-        if (matching.size > 1) {
-          return@withLock EvolutionItemUseResult.NeedsBranchChoice(
-            pokemon = pokemon,
-            options = matching,
-            itemId = itemId,
-          )
-        }
-        executeEvolutionLocked(
-          pokemon = pokemon,
-          currentSpecies = species,
-          targetSpeciesId = matching.first().targetSpeciesId,
-          consumedItemId = itemId,
-        )
-      }
-    }
+  suspend fun useEvolutionItemOnPokemon(itemId: String, pokemonUid: Long): EvolutionItemUseResult =
+    progressionDelegate.useEvolutionItemOnPokemon(itemId, pokemonUid)
 
   suspend fun evolvePokemonWithTarget(
     pokemonUid: Long,
     targetSpeciesId: Int,
     consumedItemId: String? = null,
   ): EvolutionItemUseResult =
-    withContext(Dispatchers.IO) {
-      progressionMutex.withLock {
-        val pokemon =
-          ownedDao.getByUid(pokemonUid)?.toDomain()
-            ?: return@withLock EvolutionItemUseResult.Rejected("Pokémon not found.")
-        val species =
-          getSpecies(pokemon.speciesId)?.let {
-            catalogRepository.hydrateMovesAndAbilities(it, allowNetwork = false)
-          } ?: return@withLock EvolutionItemUseResult.Rejected("Species metadata unavailable.")
-        executeEvolutionLocked(
-          pokemon = pokemon,
-          currentSpecies = species,
-          targetSpeciesId = targetSpeciesId,
-          consumedItemId = consumedItemId,
-        )
-      }
-    }
+    progressionDelegate.evolvePokemonWithTarget(pokemonUid, targetSpeciesId, consumedItemId)
 
-  private suspend fun executeEvolutionLocked(
-    pokemon: OwnedPokemon,
-    currentSpecies: PokemonSpecies,
-    targetSpeciesId: Int,
-    consumedItemId: String?,
-  ): EvolutionItemUseResult {
-    val allowedTargets =
-      if (consumedItemId != null) {
-        EvolutionEngine.eligibleItemEvolutions(pokemon, currentSpecies, consumedItemId)
-      } else {
-        EvolutionEngine.eligibleLevelOrFriendshipEvolutions(pokemon, currentSpecies)
-      }
-    if (allowedTargets.none { it.targetSpeciesId == targetSpeciesId }) {
-      return EvolutionItemUseResult.Rejected(
-        "${pokemon.displayName} does not meet the evolution requirements."
-      )
-    }
+  suspend fun learnOrReplaceMove(pokemonUid: Long, slotIndex: Int, newMove: PokemonMove): OwnedPokemon? =
+    progressionDelegate.learnOrReplaceMove(pokemonUid, slotIndex, newMove)
 
-    if (consumedItemId != null) {
-      val item = inventoryDao.getItem(consumedItemId)?.toDomain()
-      if (item == null || item.quantity <= 0) {
-        return EvolutionItemUseResult.Rejected("Required item is no longer in your bag.")
-      }
-      inventoryDao.upsert(InventoryItemEntity.fromDomain(item.copy(quantity = item.quantity - 1)))
-    }
-
-    val nextSpecies =
-      getSpecies(targetSpeciesId)?.let {
-        catalogRepository.hydrateMovesAndAbilities(it, allowNetwork = false)
-      } ?: return EvolutionItemUseResult.Rejected("Evolved species #$targetSpeciesId unavailable.")
-
-    val evoResult = EvolutionEngine.applyEvolution(pokemon, nextSpecies)
-    ownedDao.insert(OwnedPokemonEntity.fromDomain(evoResult.evolvedPokemon))
-    markPokedexSeenAndCaught(nextSpecies.id, caught = true)
-    val unlocked = listOfNotNull(unlockFirstEvolveAchievement())
-    onLocalProgressChanged()
-
-    return EvolutionItemUseResult.Evolved(
-      updatedPokemon = evoResult.evolvedPokemon,
-      targetSpecies = nextSpecies,
-      autoLearnedMoves = evoResult.autoLearnedMoves,
-      newlyQueuedMoves = evoResult.newlyQueuedMoves,
-      achievements = unlocked,
-    )
-  }
-
-  suspend fun learnOrReplaceMove(
-    pokemonUid: Long,
-    slotIndex: Int,
-    newMove: PokemonMove,
-  ): OwnedPokemon? =
-    withContext(Dispatchers.IO) {
-      progressionMutex.withLock {
-        val current = ownedDao.getByUid(pokemonUid)?.toDomain() ?: return@withLock null
-        val updated = MoveLearningEngine.replaceMove(current, slotIndex, newMove) ?: return@withLock null
-        ownedDao.insert(OwnedPokemonEntity.fromDomain(updated))
-        onLocalProgressChanged()
-        updated
-      }
-    }
-
-  suspend fun declinePendingMove(
-    pokemonUid: Long,
-    moveName: String,
-  ): OwnedPokemon? =
-    withContext(Dispatchers.IO) {
-      progressionMutex.withLock {
-        val current = ownedDao.getByUid(pokemonUid)?.toDomain() ?: return@withLock null
-        val updated = MoveLearningEngine.declinePendingMove(current, moveName)
-        ownedDao.insert(OwnedPokemonEntity.fromDomain(updated))
-        onLocalProgressChanged()
-        updated
-      }
-    }
-
-  private suspend fun unlockFirstEvolveAchievement(): Achievement? {
-    val trainer = trainerDao.getTrainerOnce()?.toDomain() ?: return null
-    val unlocked = unlockAchievement(trainer.achievements, "first_evolve") ?: return null
-    trainerDao.upsertTrainer(
-      TrainerProfileEntity.fromDomain(
-        trainer.copy(achievements = unlocked.second, lastSavedAt = System.currentTimeMillis())
-      )
-    )
-    return unlocked.first
-  }
+  suspend fun declinePendingMove(pokemonUid: Long, moveName: String): OwnedPokemon? =
+    progressionDelegate.declinePendingMove(pokemonUid, moveName)
 
   suspend fun consumeItem(itemId: String, amount: Int = 1): Boolean =
-    withContext(Dispatchers.IO) {
-      if (amount <= 0) return@withContext false
-      itemEconomyMutex.withLock {
-        val consumed =
-          db.withTransaction {
-            val item = inventoryDao.getItem(itemId)?.toDomain() ?: return@withTransaction false
-            if (item.quantity < amount) return@withTransaction false
-            inventoryDao.upsert(InventoryItemEntity.fromDomain(item.copy(quantity = item.quantity - amount)))
-            true
-          }
-        if (consumed) {
-          onLocalProgressChanged()
-        }
-        consumed
-      }
-    }
+    economyDelegate.consumeItem(itemId, amount)
 
-  /**
-   * Atomically validates current Room HP and potion inventory, consumes 1 potion, and heals the
-   * Pokémon inside a single transaction so rapid taps never overwrite HP from stale StateFlow data.
-   *
-   * Returns:
-   * - `Healed` (`displayName`) when applied
-   * - `AlreadyFull` (`displayName`) when HP is already at max (no potion consumed)
-   * - `Unavailable` when item/quantity/Pokémon is missing
-   */
   suspend fun healPokemonWithPotion(itemId: String, pokemonUid: Long): PotionHealResult =
-    withContext(Dispatchers.IO) {
-      itemEconomyMutex.withLock {
-        val result =
-          db.withTransaction {
-            val item = inventoryDao.getItem(itemId)?.toDomain() ?: return@withTransaction PotionHealResult.Unavailable
-            if (item.category != ItemCategory.POTION || item.quantity <= 0) {
-              return@withTransaction PotionHealResult.Unavailable
-            }
-            val mon = ownedDao.getByUid(pokemonUid)?.toDomain() ?: return@withTransaction PotionHealResult.Unavailable
-            if (mon.currentHp >= mon.maxHp) {
-              return@withTransaction PotionHealResult.AlreadyFull(mon.displayName)
-            }
-            inventoryDao.upsert(InventoryItemEntity.fromDomain(item.copy(quantity = item.quantity - 1)))
-            val healed =
-              mon.copy(
-                currentHp = (mon.currentHp.toLong() + item.power.toLong()).coerceAtMost(mon.maxHp.toLong()).toInt(),
-                friendship = (mon.friendship + 4).coerceIn(0, EvolutionEngine.MAX_FRIENDSHIP),
-              )
-            ownedDao.insert(OwnedPokemonEntity.fromDomain(healed))
-            PotionHealResult.Healed(healed.displayName, healed.currentHp, healed.maxHp)
-          }
-        if (result is PotionHealResult.Healed) {
-          onLocalProgressChanged()
-        }
-        result
-      }
-    }
+    economyDelegate.healPokemonWithPotion(itemId, pokemonUid)
 
   suspend fun buyItem(itemId: String, quantity: Int = 1): Boolean =
-    withContext(Dispatchers.IO) {
-      itemEconomyMutex.withLock {
-        val count = quantity.coerceIn(1, 999)
-        val purchased =
-          db.withTransaction {
-            val item = inventoryDao.getItem(itemId)?.toDomain() ?: return@withTransaction false
-            if (item.price < 0) return@withTransaction false
-            val trainer = trainerDao.getTrainerOnce()?.toDomain() ?: return@withTransaction false
-            val totalCostLong = item.price.toLong() * count.toLong()
-            if (totalCostLong > trainer.coins.toLong()) return@withTransaction false
-            val newQty = (item.quantity.toLong() + count.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            trainerDao.upsertTrainer(
-              TrainerProfileEntity.fromDomain(
-                trainer.copy(
-                  coins = (trainer.coins.toLong() - totalCostLong).toInt(),
-                  lastSavedAt = System.currentTimeMillis(),
-                )
-              )
-            )
-            inventoryDao.upsert(InventoryItemEntity.fromDomain(item.copy(quantity = newQty)))
-            true
-          }
-        if (purchased) {
-          onLocalProgressChanged()
-        }
-        purchased
-      }
-    }
+    economyDelegate.buyItem(itemId, quantity)
 
   suspend fun setPartyLead(uid: Long) =
     withContext(Dispatchers.IO) {
@@ -954,134 +630,18 @@ class GameRepository(
   suspend fun enrichSpeciesFromApi(species: PokemonSpecies): PokemonSpecies =
     catalogRepository.enrichSpeciesDetail(species.id) ?: species
 
-  suspend fun grantAdventureReward(
-    coins: Int = 0,
-    itemId: String? = null,
-    itemQty: Int = 1,
-  ) =
-    withContext(Dispatchers.IO) {
-      val grantCoins = coins.coerceAtLeast(0)
-      val grantItem = !itemId.isNullOrBlank() && itemQty > 0
-      if (grantCoins == 0 && !grantItem) return@withContext
-      itemEconomyMutex.withLock {
-        db.withTransaction {
-          if (grantCoins > 0) {
-            val trainer = trainerDao.getTrainerOnce()?.toDomain()
-            if (trainer != null) {
-              val cappedCoins = (trainer.coins.toLong() + grantCoins.toLong()).coerceAtMost(100_000_000L).toInt()
-              trainerDao.upsertTrainer(
-                TrainerProfileEntity.fromDomain(
-                  trainer.copy(
-                    coins = cappedCoins,
-                    lastSavedAt = System.currentTimeMillis(),
-                  )
-                )
-              )
-            }
-          }
-          if (grantItem && itemId != null) {
-            val existing = inventoryDao.getItem(itemId)?.toDomain()
-            if (existing != null) {
-              val cappedQty = (existing.quantity.toLong() + itemQty.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-              inventoryDao.upsert(
-                InventoryItemEntity.fromDomain(
-                  existing.copy(quantity = cappedQty)
-                )
-              )
-            } else {
-              val template =
-                SeedCatalog.initialInventory.firstOrNull { it.itemId == itemId }
-                  ?: defaultAdventureItemTemplate(itemId)
-              inventoryDao.upsert(
-                InventoryItemEntity.fromDomain(template.copy(quantity = itemQty))
-              )
-            }
-          }
-        }
-        onLocalProgressChanged()
-      }
-    }
+  override fun resolveItemDisplayMetadata(itemId: String): Pair<String, ItemCategory>? =
+    economyDelegate.resolveItemDisplayMetadata(itemId)
 
-  suspend fun unlockAdventureAchievement(
+  override suspend fun grantAdventureReward(coins: Int, itemId: String?, itemQty: Int) =
+    economyDelegate.grantAdventureReward(coins, itemId, itemQty)
+
+  override suspend fun unlockAdventureAchievement(
     id: String,
     title: String,
     description: String,
   ): Achievement? =
-    withContext(Dispatchers.IO) {
-      val trainer = trainerDao.getTrainerOnce()?.toDomain() ?: return@withContext null
-      val existing = trainer.achievements.firstOrNull { it.id == id }
-      if (existing != null) {
-        if (existing.unlocked) return@withContext null
-        val unlockedItem = existing.copy(unlocked = true, unlockedAt = System.currentTimeMillis())
-        val updatedList = trainer.achievements.map { if (it.id == id) unlockedItem else it }
-        trainerDao.upsertTrainer(
-          TrainerProfileEntity.fromDomain(
-            trainer.copy(
-              achievements = updatedList,
-              lastSavedAt = System.currentTimeMillis(),
-            )
-          )
-        )
-        onLocalProgressChanged()
-        unlockedItem
-      } else {
-        val unlockedItem =
-          Achievement(
-            id = id,
-            title = title,
-            description = description,
-            unlocked = true,
-            unlockedAt = System.currentTimeMillis(),
-          )
-        trainerDao.upsertTrainer(
-          TrainerProfileEntity.fromDomain(
-            trainer.copy(
-              achievements = trainer.achievements + unlockedItem,
-              lastSavedAt = System.currentTimeMillis(),
-            )
-          )
-        )
-        onLocalProgressChanged()
-        unlockedItem
-      }
-    }
-
-  private fun defaultAdventureItemTemplate(itemId: String): InventoryItem =
-    when (itemId) {
-      "hyper_potion" ->
-        InventoryItem(
-          itemId = "hyper_potion",
-          name = "Hyper Potion",
-          category = ItemCategory.POTION,
-          quantity = 0,
-          description = "Restores 150 HP to one Pokémon in battle or party.",
-          price = 550,
-          power = 150,
-        )
-      "fire_stone",
-      "water_stone",
-      "thunder_stone",
-      "linking_cord" ->
-        InventoryItem(
-          itemId = itemId,
-          name = itemId.replace("_", " ").split(" ").joinToString(" ") { p -> p.replaceFirstChar { it.uppercase() } },
-          category = ItemCategory.STONE,
-          quantity = 0,
-          description = "Evolution item found on expeditions.",
-          price = 800,
-          power = 1,
-        )
-      else ->
-        InventoryItem(
-          itemId = itemId,
-          name = itemId.replace("_", " ").split(" ").joinToString(" ") { p -> p.replaceFirstChar { it.uppercase() } },
-          category = ItemCategory.POTION,
-          quantity = 0,
-          description = "Adventure expedition supply item.",
-          price = 250,
-          power = 60,
-        )
-    }
+    economyDelegate.unlockAdventureAchievement(id, title, description)
 
   private fun unlockAchievement(
     list: List<Achievement>,

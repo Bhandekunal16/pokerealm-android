@@ -15,6 +15,12 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private val chestScratchPathA: ThreadLocal<Path> = ThreadLocal.withInitial { Path() }
+private val chestScratchPathB: ThreadLocal<Path> = ThreadLocal.withInitial { Path() }
+
+private fun acquireChestPathA(): Path = (chestScratchPathA.get() ?: Path()).apply { rewind() }
+private fun acquireChestPathB(): Path = (chestScratchPathB.get() ?: Path()).apply { rewind() }
+
 data class ChestPalette(
   val woodLight: Color,
   val woodMid: Color,
@@ -235,7 +241,7 @@ fun DrawScope.drawTreasureChest(
   if (clampedOpen > 0.04f) {
     // Top wooden/metallic box rim polygon
     val topRimPath =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(frontLeft, seamY)
         lineTo(frontLeft + depthDx, sideSeamY)
         lineTo(sideRight, sideSeamY)
@@ -247,7 +253,7 @@ fun DrawScope.drawTreasureChest(
     // Recessed velvet-lined cavity inside the rim
     val inset = tileW * 0.045f
     val cavityPath =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(frontLeft + inset, seamY - tileH * 0.01f)
         lineTo(frontLeft + depthDx * 0.85f + inset, sideSeamY + tileH * 0.015f)
         lineTo(sideRight - inset, sideSeamY + tileH * 0.015f)
@@ -258,7 +264,7 @@ fun DrawScope.drawTreasureChest(
 
     // Inner back wall depth shading
     val innerWallPath =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(frontLeft + inset, seamY - tileH * 0.01f)
         lineTo(frontLeft + depthDx * 0.85f + inset, sideSeamY + tileH * 0.015f)
         lineTo(sideRight - inset, sideSeamY + tileH * 0.015f)
@@ -341,7 +347,7 @@ fun DrawScope.drawTreasureChest(
 
   // Right 3D angled side face
   val sideFacePath =
-    Path().apply {
+    acquireChestPathA().apply {
       moveTo(frontRight, seamY)
       lineTo(sideRight, sideSeamY)
       lineTo(sideRight, sideBottomY)
@@ -365,7 +371,7 @@ fun DrawScope.drawTreasureChest(
 
   // Right side metallic bottom/edge trim & carrying ring handle
   val sideBottomBand =
-    Path().apply {
+    acquireChestPathA().apply {
       moveTo(frontRight, baseBottomY - tileH * 0.055f)
       lineTo(sideRight, sideBottomY - tileH * 0.055f)
       lineTo(sideRight, sideBottomY)
@@ -468,7 +474,7 @@ fun DrawScope.drawTreasureChest(
     val cavityMidY = (seamY + sideSeamY) * 0.50f
     val beamTopY = top - tileH * (0.28f + 0.14f * beamStrength)
     val beamPath =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(frontLeft + boxW * 0.18f, cavityMidY)
         lineTo(cavityMidX - tileW * 0.34f, beamTopY)
         lineTo(cavityMidX + tileW * 0.36f, beamTopY)
@@ -520,7 +526,7 @@ fun DrawScope.drawTreasureChest(
 
     // Side curved end-cap (3D right vaulted side of lid)
     val sideCapPath =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(frontLipXRight, frontLipY)
         quadraticTo(
           (frontLipXRight + sideLipXRight) * 0.52f + tileW * 0.04f,
@@ -540,7 +546,7 @@ fun DrawScope.drawTreasureChest(
 
     // Curved front/top barrel arch of the wooden lid
     val lidTopPath =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(frontLipXLeft, frontLipY)
         quadraticTo(
           (frontLipXLeft + frontLipXRight) * 0.5f,
@@ -564,7 +570,7 @@ fun DrawScope.drawTreasureChest(
 
     // Front face of the curved barrel arch (lip + curved eave thickness)
     val lidFrontArchPath =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(frontLipXLeft, frontLipY)
         quadraticTo(
           (frontLipXLeft + frontLipXRight) * 0.5f,
@@ -614,7 +620,7 @@ fun DrawScope.drawTreasureChest(
       val archApexX = (fx + bx) * 0.5f
       val archApexY = minOf(lidFrontPeakY, hingeY + crownBackOffsetY - lidCrownH * 0.5f) - tileH * 0.02f
       val strapCurve =
-        Path().apply {
+        acquireChestPathB().apply {
           moveTo(fx, frontLipY + tileH * 0.022f)
           quadraticTo(archApexX, archApexY, bx, hingeY + crownBackOffsetY)
         }
@@ -629,7 +635,7 @@ fun DrawScope.drawTreasureChest(
 
     // Back curved wood shell rim peeking over the top
     val backLidShell =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(hingeLeftX, hingeY)
         lineTo(frontLipXLeft, lipTipY)
         quadraticTo(
@@ -648,7 +654,7 @@ fun DrawScope.drawTreasureChest(
 
     // Inner curved lid cavity (velvet-lined underside facing player!)
     val innerLidPath =
-      Path().apply {
+      acquireChestPathB().apply {
         moveTo(hingeLeftX + tileW * 0.03f, hingeY - tileH * 0.01f)
         lineTo(frontLipXLeft + tileW * 0.03f, lipTipY + tileH * 0.03f)
         quadraticTo(
@@ -800,7 +806,7 @@ fun DrawScope.drawTreasureChest(
     val cx = (frontLeft + frontRight) * 0.50f
     val floatY = top - tileH * 0.10f - pulseAlpha * tileH * 0.06f
     val diamond =
-      Path().apply {
+      acquireChestPathA().apply {
         moveTo(cx, floatY - tileH * 0.07f)
         lineTo(cx + tileW * 0.08f, floatY)
         lineTo(cx, floatY + tileH * 0.07f)
@@ -819,7 +825,7 @@ private fun DrawScope.drawSparkleStar(
 ) {
   val inner = radius * 0.32f
   val star =
-    Path().apply {
+    acquireChestPathA().apply {
       moveTo(center.x, center.y - radius)
       lineTo(center.x + inner, center.y - inner)
       lineTo(center.x + radius, center.y)

@@ -1,6 +1,5 @@
 package com.example.domain.battle
 
-import com.example.data.local.SeedCatalog
 import com.example.domain.model.AdventureBattleRequest
 import com.example.domain.model.BattleState
 import com.example.domain.model.PlayablePokemonMapper
@@ -12,7 +11,74 @@ data class TrainerRosterSlotSpec(
   val level: Int,
 )
 
+data class NpcTrainerBattleProfile(
+  val npcId: String,
+  val introLine: String,
+  val team: List<TrainerRosterSlotSpec>,
+) {
+  val leadSlot: TrainerRosterSlotSpec
+    get() = team.first()
+}
+
 object TrainerBattleManager {
+
+  fun npcTrainerProfile(npcId: String): NpcTrainerBattleProfile? =
+    when (npcId) {
+      "npc_ranger_rowan" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "Let's test your squad in a friendly 1v1 Ranger spar!",
+          team = listOf(TrainerRosterSlotSpec(16, 5), TrainerRosterSlotSpec(25, 6)),
+        )
+      "npc_explorer_pip" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "Wait—my trail team is itching for a real battle!",
+          team = listOf(TrainerRosterSlotSpec(10, 5), TrainerRosterSlotSpec(1, 7)),
+        )
+      "npc_mariner_cora" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "The tide's high! Can your Pokémon weather my coastal pair?",
+          team = listOf(TrainerRosterSlotSpec(60, 9), TrainerRosterSlotSpec(54, 11)),
+        )
+      "npc_diver_kai" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "I trained deep beneath the reef—show me your best strategy!",
+          team = listOf(TrainerRosterSlotSpec(129, 10), TrainerRosterSlotSpec(130, 14)),
+        )
+      "npc_climber_nora" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "Only tough trainers reach this ridge. Ready for a match?",
+          team = listOf(TrainerRosterSlotSpec(74, 13), TrainerRosterSlotSpec(75, 16)),
+        )
+      "npc_scholar_lyra" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "Theory is nothing without practice—let's duel!",
+          team = listOf(TrainerRosterSlotSpec(63, 14), TrainerRosterSlotSpec(64, 17)),
+        )
+      "npc_researcher_mira" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "Help me gather field battle data with a 1v1 match!",
+          team = listOf(TrainerRosterSlotSpec(92, 16), TrainerRosterSlotSpec(93, 19)),
+        )
+      "npc_elder_solon" ->
+        NpcTrainerBattleProfile(
+          npcId = npcId,
+          introLine = "Prove your resolve against my veteran team!",
+          team =
+            listOf(
+              TrainerRosterSlotSpec(133, 18),
+              TrainerRosterSlotSpec(59, 21),
+              TrainerRosterSlotSpec(65, 23),
+            ),
+        )
+      else -> null
+    }
 
   fun classicBossSpecsForZone(zone: WorldZone): List<TrainerRosterSlotSpec> =
     when (zone.id) {
@@ -46,10 +112,7 @@ object TrainerBattleManager {
   ): List<TrainerBattleMember> {
     val specs = classicBossSpecsForZone(zone)
     return specs.mapNotNull { slot ->
-      val species =
-        speciesLookup(slot.speciesId)
-          ?: SeedCatalog.initialSpecies.firstOrNull { it.id == slot.speciesId }
-          ?: return@mapNotNull null
+      val species = speciesLookup(slot.speciesId) ?: return@mapNotNull null
       PlayablePokemonMapper.toTrainerBattleMember(species, slot.level)
     }
   }
@@ -59,6 +122,14 @@ object TrainerBattleManager {
     speciesLookup: suspend (Int) -> PokemonSpecies?,
   ): List<TrainerBattleMember> {
     if (!request.isTrainerBattle) return emptyList()
+    if (request.customRosterSpeciesLevels.isNotEmpty()) {
+      val explicit =
+        request.customRosterSpeciesLevels.mapNotNull { (speciesId, slotLevel) ->
+          val species = speciesLookup(speciesId) ?: return@mapNotNull null
+          PlayablePokemonMapper.toTrainerBattleMember(species, slotLevel.coerceAtLeast(1))
+        }
+      if (explicit.isNotEmpty()) return explicit
+    }
     val leadSupportId =
       when {
         request.species.id != 17 && request.level < 14 -> 16
@@ -66,9 +137,7 @@ object TrainerBattleManager {
         request.species.id != 59 -> 58
         else -> 18
       }
-    val supportSpecies =
-      speciesLookup(leadSupportId)
-        ?: SeedCatalog.initialSpecies.firstOrNull { it.id == leadSupportId }
+    val supportSpecies = speciesLookup(leadSupportId)
     val supportLevel = (request.level - 2).coerceAtLeast(3)
     return buildList {
       if (supportSpecies != null && supportSpecies.id != request.species.id) {

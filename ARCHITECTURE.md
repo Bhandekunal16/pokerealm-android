@@ -39,24 +39,27 @@ PokéRealm follows **Clean Architecture + MVVM** with unidirectional data flow (
         │                  │                    │                   │
         ▼                  ▼                    ▼                   ▼
 ┌───────────────────────────────────────────────┐  ┌──────────────┐ ┌──────────┐
-│         Room (PokeRealmDatabase v3)           │  │Retrofit + API│ │ Firebase │
+│         Room (PokeRealmDatabase v7)           │  │Retrofit + API│ │ Firebase │
 │ Core: pokemon_species, catalog_sync_meta,     │  │free-api-     │ │ Auth +   │
 │  moves_cache, abilities_cache, owned_pokemon, │  │server.vercel │ │ Firestore│
 │  inventory_items, trainer_profile, pokedex    │  └──────────────┘ └──────────┘
 │ Adventure: adventure_progress, discovered_locs│
 │  adventure_puzzles, adventure_treasures,      │
 │  adventure_quests, adventure_legendaries      │
+│ Migrations: non-destructive MIGRATION_1_2…6_7 │
 └───────────────────────────────────────────────┘
 ```
 
 ### Dependency Wiring (`PokeRealmApp`)
 Instead of a heavy compile-time DI framework, `PokeRealmApp` (registered as `android:name=".PokeRealmApp"`) serves as the single application-scoped composition root using constructor injection and `lazy` singletons:
-- **Core Storage & Network**: `PokeRealmDatabase` (v3), `PokemonApiService`, `GamePreferencesRepository`
-- **Repositories**: `PokemonCatalogRepository`, `GameRepository`, `AdventureRepositoryImpl`, `AdventureProgressRepositoryImpl`, `AuthRepositoryImpl`, `GameSyncRepositoryImpl`
+- **Core Storage & Network**: `PokeRealmDatabase` (v7, migrations `1 → 7`), `PokemonApiService`, `GamePreferencesRepository`
+- **Repositories**: `PokemonCatalogRepository`, `GameRepository` (also implements `PokemonTransferGateway`), `AdventureRepositoryImpl`, `AdventureProgressRepositoryImpl`, `AuthRepositoryImpl`, `GameSyncRepositoryImpl`
 - **Firebase DataSources**: `FirebaseAuthDataSource`, `FirestoreDataSource`
 - **Domain UseCases**:
   - Account & Sync: `RestoreAuthSessionUseCase`, `SignInWithGoogleUseCase`, `PlayAsGuestUseCase`, `SignOutUseCase`, `DeleteAccountUseCase`, `SyncGameProgressUseCase`, `ResolveSyncConflictUseCase`
   - Adventure: `DiscoverLocationUseCase`, `ExploreLocationUseCase`, `CollectTreasureUseCase`, `ResolvePuzzleUseCase`, `CompleteAdventureQuestUseCase`, `TriggerAdventureEventUseCase`
+  - Battle (`BattleUseCases.kt`): `StartBattleUseCase`, `ExecuteBattleTurnUseCase`, `CalculateDamageUseCase`, `SelectBattleMoveUseCase`, `SwitchBattlePokemonUseCase`, `UseBattleItemUseCase`, `CalculateBattleRewardsUseCase`, `EndBattleUseCase`
+  - Transfer (`TransferPokemonUseCases.kt`): `CalculateTransferRewardUseCase`, `FindDuplicateSpeciesUseCase`, `AwardPokemonXpUseCase`, `TransferPokemonUseCase`, `validatePokemonTransfer`
 - **Platform Services**: `ConnectivityMonitor`, `HapticEngine`, `SoundEngine`, `AchievementNotifier`
 - **Image Pipeline**: Implements `Coil` `ImageLoaderFactory` with a 25% heap memory cache and a 100 MB disk cache (`pokemon_artwork_cache`).
 
@@ -82,10 +85,17 @@ Pure Kotlin models, repository contracts, and single-responsibility use cases:
   - `CollectTreasureUseCase`: Serialized with a coroutine `Mutex`, verifies chest hasn't been collected and puzzle seals are satisfied, grants coins/items/keys via `GameRepository.grantAdventureReward`, unlocks achievements, and returns `TreasureCollectionResult` with resolved item metadata (`itemName`, `itemCategory`, `itemQuantity`, `coinsGranted`, `keyName`).
   - `ExploreLocationUseCase`, `DiscoverLocationUseCase`, `ResolvePuzzleUseCase`, `CompleteAdventureQuestUseCase`, `TriggerAdventureEventUseCase`, plus account/cloud-sync use cases.
 
+- **`domain/battle/` (1v1 Turn-Based Battle Engine)**:
+  - `BattleEngine`: Immutable turn-resolution engine supporting wild & multi-Pokémon trainer rosters (`TrainerBattleManager`), speed/priority ordering (`TurnOrderResolver`), accuracy/PP & Struggle fallback (`AccuracyCalculator`), status conditions (`StatusEffectEngine`), functional abilities (`AbilityEffectEngine`), forced manual faint replacement (`completeForcedSwitch`), and battle item turns (`executePotionTurn`, `executeStatusCureTurn`, `executeReviveTurn`).
+  - `DamageCalculator`: Level, power, physical/special split, 18×18 `TypeEffectivenessCalculator`, STAB, burn drop, abilities, and configurable `BattleRulesConfig` (crit rate, crit multiplier, variance).
+  - `BattleAiSelector` & `MoveSecondaryEffectsResolver`: Difficulty-based AI (`WILD_SIMPLE`, `TRAINER_STRATEGIC`, `BOSS_TACTICAL`) plus secondary move effects (healing, drain, recoil, attack-stage modifiers).
+- **`usecase/TransferPokemonUseCases.kt`**:
+  - Duplicate-species detection across Active Party and PC Storage (`speciesId` matching, ignoring nicknames), configurable `TransferRewardConfig` (`level * 25` XP default), safety validation (blocks active battle, last Pokémon, last usable party member, self/mismatched recipient), and atomic `GameRepository.transferPokemonAtomically` execution via `db.withTransaction` + `progressionMutex` + `OwnedPokemonDao.deleteByUid(uid): Int`.
+
 ### 2.2 Data Layer (`com.example.data`)
 
 #### Local Persistence (`data/local`)
-`PokeRealmDatabase` (Room `2.7.0`, **schema version `3`**) defines **14 `@Entity` tables**:
+`PokeRealmDatabase` (Room `2.7.0`, **schema version `7`**, non-destructive migrations `MIGRATION_1_2` … `MIGRATION_6_7`) defines **14 `@Entity` tables**:
 - **Core Tables (v1–v2)**:
   1. `pokemon_species`: Full Pokédex catalog + nullable detail fields (`primaryType`, `secondaryType`, `baseHp`..`baseSpeed`, `height`, `weight`, `spriteUrl`, `artworkUrl`, `baseExp`, `catchRate`, `evolvesToId`, `evolvesToName`, `evolveLevel`, `abilitiesJson`, `movesJson`, `isCatalogSynced`, `isDetailSynced`, `catalogOrder`). Indexed on `name`, `primaryType`, `secondaryType`.
   2. `catalog_sync_meta`: Singleton row (`id = 1`) tracking `totalApiCount`, `syncedListCount`, `typesSynced`, `typesSyncedCount`, `detailedCount`, `lastFullSyncAt`, and `lastError`.
@@ -105,6 +115,7 @@ Pure Kotlin models, repository contracts, and single-responsibility use cases:
 **Database Migrations**:
 - `MIGRATION_1_2`: Non-destructively upgrades v1 `pokemon_species` to the nullable v2 schema, adds stat/sync columns & indexes, and creates `catalog_sync_meta`.
 - `MIGRATION_2_3`: Creates the 6 Adventure Mode tables without disturbing existing trainer saves or cached species.
+- `MIGRATION_3_4` … `MIGRATION_6_7`: Non-destructively add battle status/ability/evolution metadata, classic boss clear tracking, real-world clock fields, and pending move-learn queues while preserving all existing player saves.
 
 **Paging 3 & RawQuery Filtering (`SpeciesDao`)**:
 `observePagedCatalog(filter: PokedexFilterState)` builds a parameterized `SimpleSQLiteQuery` joining `pokemon_species` with `pokedex_entries` (`PokedexCatalogEntity`) so Room executes search (`name LIKE` or `#id`), type filtering (`primaryType = ? OR secondaryType = ?`), discovery filtering (`ALL`/`DISCOVERED`/`CAPTURED`/`CATALOG_ONLY`), and sorting off the main thread via `PagingSource<Int, PokedexCatalogEntity>`.
@@ -139,17 +150,17 @@ Pure Kotlin models, repository contracts, and single-responsibility use cases:
 - **`PlayerCharacterState` & `TrainerSpriteSheet`**: Procedurally generates `4 × 3` ARGB trainer sprite sheets for smooth directional walk animations.
 
 ### 2.4 Custom 2.5D Canvas Renderers & UI Layer (`com.example.ui`, `com.example.feature`)
-- **Canvas World Renderers (`ui/components`)**:
-  - `NatureTileRenderer.kt`: Ground turf bases, layered wind-swaying tall grass, wildflowers, and biome-styled multi-tier 2.5D trees (`Lush Oak`, `Coastal Palm`, `Cave Glow`, `Volcanic Ember`).
-  - `BuildingTileRenderer.kt`: 2.5D Pokémon-style Trainer Houses (pitched shingled roofs, animated chimney smoke, stone masonry foundation, front porch with pillars/lantern, shuttered windows, flower boxes, cobblestone approach pavers), Poké Marts, and Healing Pavilions.
-  - `ChestTileRenderer.kt`: 2.5D/3D oblique treasure chests with wooden planks/grain, corner brackets/rivets, rear barrel hinges, curved lids rotating around the true rear hinge line (`openProgress: 0f..1f`), front keyhole/gem clasps, puzzle seal chains, volumetric upward light beams, radial sparkles, and rarity styling across `COMMON`, `RARE`, `EPIC`, and `LEGENDARY`.
+- **Canvas World Renderers & Floating HUD (`ui/components`)**:
+  - `PixelArtTerrainAtlas.kt`, `PixelArtNaturePropsAtlas.kt`, `PixelArtOverworldRenderer.kt`: Cached crisp 16-bit pixel-art terrain tiles, organic forest biomes, dimensional nature props with pixel shadows, and square-tile-preserving camera (`default zoom = 1.0×`).
+  - `FloatingGameControlsHud.kt`: PUBG-style overlay HUD (`VirtualJoystickPad`, `ContextualActionCluster`, `FloatingMiniMapCard`, `FloatingCompassToggleButton`, `FloatingQuestCircleButton`) maximizing the visible overworld viewport in Open Adventure mode.
+  - `NatureTileRenderer.kt`, `BuildingTileRenderer.kt`, `ChestTileRenderer.kt`: 2.5D buildings (with enterable `HouseInteriorScreen`), layered foliage, and 3D oblique treasure chests with rear-hinge lid rotation (`openProgress: 0f..1f`), light beams, sparkles, and rarity styling.
 - **Unified RPG Dialog System (`ui/components`)**:
   - `PokeRealmPopupDialog.kt`: Shared gradient-header, emblem-badge Material 3 dialog shell with light/dark surface contrast adaptation, decorative canvas rings, and `48.dp+` single-line footer actions.
-  - `PokemonInfoDialog.kt` & `HealingSanctuaryDialog.kt`: Custom colorful dialogs for Pokémon detail quick-views and sanctuary/shrine party healing.
+  - `PokemonInfoDialog.kt`, `PokemonTransferDialogs.kt`, & `HealingSanctuaryDialog.kt`: Pokémon detail quick-view (with Transfer trigger), transfer confirmation / duplicate recipient picker / animated XP reward summary dialogs, and sanctuary party healing.
 - **ViewModels & Screens (`ui/viewmodel`, `ui/screens`)**:
-  - `GameViewModel`: Manages `AppStage`, `GameTab`, `ActiveSubPage` (`SETTINGS`, `STORE`, `HOUSE_INTERIOR`), `ActiveModal`, battles, Pokédex Paging 3 stream, party/PC box, and inventory rewards.
+  - `GameViewModel`: Manages `AppStage`, `GameTab`, `ActiveSubPage` (`SETTINGS`, `STORE`, `HOUSE_INTERIOR`), `ActiveModal`, `PokemonTransferUiState`, mutex-guarded 1v1 battles (with `claimedBattleRewardIds` duplicate-reward protection and `onAppPause` animation safety), Pokédex Paging 3 stream, party/PC box, and inventory rewards.
   - `AdventureViewModel`: Manages Open Adventure state, quests, puzzles, `OpeningChestState` animation sequencing (780ms hinge opening + light beam/particles locking out movement/re-interaction until complete), and battle completion hooks.
-  - **UI Screens**: `SplashAndStarterScreens`, `WorldExploreScreen`, `AdventureExploreView`, `AdventureMapAndQuests`, `AdventureModals`, `HouseInteriorScreen`, `BattleScreen`, `PartyAndBagScreens`, `PokedexAndTrainerScreens`, `StoreScreen`, `SettingsScreen`, `GameModals`.
+  - **UI Screens**: `SplashAndStarterScreens`, `WorldExploreScreen`, `AdventureExploreView`, `AdventureMapAndQuests`, `AdventureModals`, `HouseInteriorScreen`, `BattleScreen` (classic RPG angled status plates, animated sprites, floating damage popups, Struggle fallback, forced replacement switcher, disabled RUN in trainer battles), `PartyAndBagScreens`, `PokedexAndTrainerScreens`, `StoreScreen`, `SettingsScreen`, `GameModals`.
   - **MainActivity Host**: Uses `enableEdgeToEdge()`, `BoxWithConstraints` (`NavigationBar` `< 600.dp` / `NavigationRail` `>= 600.dp`), sub-page routing, and hierarchical `BackHandler`.
 
 ### 2.5 Native Platform Services (`com.example.nativefeatures`)
@@ -164,7 +175,7 @@ Pure Kotlin models, repository contracts, and single-responsibility use cases:
 ## 3. Key Data Flows
 
 1. **App Launch & Cache-First Catalog Sync**:
-   `PokeRealmApp.onCreate` initializes `PokeRealmDatabase` (v3) & `PokemonCatalogRepository` -> `GameViewModel` triggers `CatalogSyncScheduler.scheduleInitialAndPeriodicSync` -> If catalog is missing, incomplete, or expired (`> 30 days`), `syncFullCatalog()` paginates `/pokemon` (`limit=200`) and all 18 `/pokemon?type=type` endpoints -> Room `SpeciesDao` merges via `mergeCatalogEntriesPreserveDetails()` -> `PokedexScreen` reads directly from Room via `Paging 3`.
+   `PokeRealmApp.onCreate` initializes `PokeRealmDatabase` (v7) & `PokemonCatalogRepository` -> `GameViewModel` triggers `CatalogSyncScheduler.scheduleInitialAndPeriodicSync` -> If catalog is missing, incomplete, or expired (`> 30 days`), `syncFullCatalog()` paginates `/pokemon` (`limit=200`) and all 18 `/pokemon?type=type` endpoints -> Room `SpeciesDao` merges via `mergeCatalogEntriesPreserveDetails()` -> `PokedexScreen` reads directly from Room via `Paging 3`.
 2. **2.5D Overworld Exploration, House Interiors & Chest Interaction**:
    `AdventureExploreView` / `WorldExploreScreen` renders Pass-1 terrain, shadows, and chest/tree bases, then Pass-2 Y-sorted buildings, foliage, 3D chests, NPCs, and the sprite-sheet player. Approaching a `HOUSE` routes to `HouseInteriorScreen`; approaching a `CHEST` highlights the interaction chevron, plays `OpeningChestState` hinge rotation + beam/sparkles, executes `Mutex`-guarded `CollectTreasureUseCase` once, updates Room inventory/wallet/treasures, and presents the rarity-themed `TreasureOpened` reward dialog.
 3. **Sign-In & Cloud Save Reconciliation**:

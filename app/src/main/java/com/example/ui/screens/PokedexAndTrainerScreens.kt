@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,13 +67,13 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
-import com.example.data.local.PokedexEntryEntity
 import com.example.data.repository.PokemonCatalogRepository
 import com.example.domain.model.AuthSessionState
 import com.example.domain.model.CatalogSyncState
 import com.example.domain.model.CloudSyncStatus
 import com.example.domain.model.PokedexCatalogRow
 import com.example.domain.model.PokedexDiscoveryFilter
+import com.example.domain.model.PokedexEntry
 import com.example.domain.model.PokedexFilterState
 import com.example.domain.model.PokedexSortOrder
 import com.example.domain.model.PokemonSpecies
@@ -91,7 +92,7 @@ import com.example.ui.theme.pokemonTypeColor
 @Composable
 fun PokedexScreen(
   pagedItems: LazyPagingItems<PokedexCatalogRow>,
-  entries: Map<Int, PokedexEntryEntity>,
+  entries: Map<Int, PokedexEntry>,
   filterState: PokedexFilterState,
   catalogSyncState: CatalogSyncState,
   selectedSpecies: PokemonSpecies?,
@@ -506,7 +507,7 @@ private fun PokedexGridCard(
 @Composable
 fun PokemonDetailScreen(
   species: PokemonSpecies,
-  entry: PokedexEntryEntity?,
+  entry: PokedexEntry?,
   isOnline: Boolean,
   onRefreshDetail: () -> Unit,
   onBack: () -> Unit,
@@ -825,6 +826,7 @@ fun TrainerProfileScreen(
   onLinkGoogle: () -> Unit,
   onRequestLogout: () -> Unit,
   onRequestDeleteAccount: () -> Unit,
+  onOpenPvpBattle: () -> Unit = {},
 ) {
   val context = LocalContext.current
 
@@ -846,6 +848,50 @@ fun TrainerProfileScreen(
         onRequestDeleteAccount = onRequestDeleteAccount,
         modifier = Modifier.widthIn(max = 640.dp),
       )
+    }
+
+    item {
+      Card(
+        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, CrimsonOrb.copy(alpha = 0.45f)),
+      ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.SportsEsports,
+              contentDescription = null,
+              tint = CrimsonOrb,
+              modifier = Modifier.size(28.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "2-Device PvP Battle",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+              )
+              Text(
+                text = "Battle a friend live on another phone using a 6-character room code.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Button(
+            onClick = onOpenPvpBattle,
+            colors = ButtonDefaults.buttonColors(containerColor = CrimsonOrb),
+            modifier = Modifier.fillMaxWidth().testTag("trainer_pvp_battle_button"),
+          ) {
+            Icon(imageVector = Icons.Filled.SportsEsports, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Open 2-Device Battle Arena", fontWeight = FontWeight.Bold)
+          }
+        }
+      }
     }
 
     item {

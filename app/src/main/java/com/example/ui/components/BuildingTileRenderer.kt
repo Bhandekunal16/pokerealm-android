@@ -15,6 +15,28 @@ import com.example.ui.theme.ExpCyan
 import com.example.ui.theme.GoldenCompass
 import com.example.ui.theme.SapphireSky
 
+private val BuildingScratchPath: ThreadLocal<Path> = ThreadLocal.withInitial { Path() }
+
+private fun acquireScratchPath(): Path =
+  (BuildingScratchPath.get() ?: Path()).apply { rewind() }
+
+private data class PaverSpec(
+  val xRatio: Float,
+  val yRatio: Float,
+  val widthRatio: Float,
+  val heightRatio: Float,
+)
+
+private val ApproachPaverSpecs =
+  arrayOf(
+    PaverSpec(0.24f, 0.14f, 0.24f, 0.18f),
+    PaverSpec(0.54f, 0.16f, 0.22f, 0.17f),
+    PaverSpec(0.22f, 0.40f, 0.27f, 0.19f),
+    PaverSpec(0.53f, 0.42f, 0.25f, 0.18f),
+    PaverSpec(0.26f, 0.68f, 0.22f, 0.17f),
+    PaverSpec(0.54f, 0.67f, 0.24f, 0.18f),
+  )
+
 /**
  * Draws charming cobblestone garden pavers and edge grass tufts on walkable path tiles that
  * lead directly up to a House, Poké Mart, or Healing Sanctuary entrance.
@@ -36,18 +58,12 @@ fun DrawScope.drawBuildingApproachPath(
   val stoneHighlight = lerp(stoneBase, Color(0xFFF8FAFC), 0.25f)
   val mortar = lerp(pathColor, Color(0xFF1E293B), 0.35f)
 
-  // Main stepping stones connecting toward the building entrance
-  val pavers =
-    listOf(
-      Triple(0.24f, 0.14f, Size(tileW * 0.24f, tileH * 0.18f)),
-      Triple(0.54f, 0.16f, Size(tileW * 0.22f, tileH * 0.17f)),
-      Triple(0.22f, 0.40f, Size(tileW * 0.27f, tileH * 0.19f)),
-      Triple(0.53f, 0.42f, Size(tileW * 0.25f, tileH * 0.18f)),
-      Triple(0.26f, 0.68f, Size(tileW * 0.22f, tileH * 0.17f)),
-      Triple(0.54f, 0.67f, Size(tileW * 0.24f, tileH * 0.18f)),
-    )
-
-  pavers.forEach { (px, py, pSize) ->
+  for (spec in ApproachPaverSpecs) {
+    val px = spec.xRatio
+    val py = spec.yRatio
+    val pw = tileW * spec.widthRatio
+    val ph = tileH * spec.heightRatio
+    val pSize = Size(pw, ph)
     drawRoundRect(
       color = mortar.copy(alpha = 0.42f),
       topLeft = Offset(left + tileW * px + 1.5f, top + tileH * py + 2f),
@@ -157,24 +173,24 @@ fun DrawScope.drawPokemonHouse(
   val foundationTop = top + tileH * 0.77f
 
   // 1. Stone Masonry Foundation Plinth (front + 2.5D right side)
-  val foundationFront =
-    Path().apply {
-      moveTo(wallLeft, foundationTop)
-      lineTo(wallRight, foundationTop)
-      lineTo(wallRight, baseBottom)
-      lineTo(wallLeft, baseBottom)
-      close()
-    }
-  drawPath(foundationFront, color = palette.stoneMid)
-  val foundationSide =
-    Path().apply {
-      moveTo(wallRight, foundationTop)
-      lineTo(sideRight, foundationTop - tileH * 0.05f)
-      lineTo(sideRight, baseBottom - tileH * 0.05f)
-      lineTo(wallRight, baseBottom)
-      close()
-    }
-  drawPath(foundationSide, color = palette.stoneDark)
+  val scratchPath = acquireScratchPath()
+  scratchPath.apply {
+    moveTo(wallLeft, foundationTop)
+    lineTo(wallRight, foundationTop)
+    lineTo(wallRight, baseBottom)
+    lineTo(wallLeft, baseBottom)
+    close()
+  }
+  drawPath(scratchPath, color = palette.stoneMid)
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight, foundationTop)
+    lineTo(sideRight, foundationTop - tileH * 0.05f)
+    lineTo(sideRight, baseBottom - tileH * 0.05f)
+    lineTo(wallRight, baseBottom)
+    close()
+  }
+  drawPath(scratchPath, color = palette.stoneDark)
   // Stone block mortar seams
   for (i in 1..3) {
     val sx = wallLeft + wallWidth * (i * 0.25f)
@@ -197,15 +213,15 @@ fun DrawScope.drawPokemonHouse(
     topLeft = Offset(wallLeft, eaveY),
     size = Size(wallWidth, foundationTop - eaveY),
   )
-  val sideWall =
-    Path().apply {
-      moveTo(wallRight, eaveY)
-      lineTo(sideRight, eaveY - tileH * 0.05f)
-      lineTo(sideRight, foundationTop - tileH * 0.05f)
-      lineTo(wallRight, foundationTop)
-      close()
-    }
-  drawPath(sideWall, color = palette.wallSideShadow)
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight, eaveY)
+    lineTo(sideRight, eaveY - tileH * 0.05f)
+    lineTo(sideRight, foundationTop - tileH * 0.05f)
+    lineTo(wallRight, foundationTop)
+    close()
+  }
+  drawPath(scratchPath, color = palette.wallSideShadow)
 
   // Horizontal clapboard siding lines
   val sidingCount = 4
@@ -232,19 +248,19 @@ fun DrawScope.drawPokemonHouse(
   )
 
   // 3. Side Window on 2.5D wall for multi-angle architectural continuity
-  val sideWinPath =
-    Path().apply {
-      moveTo(wallRight + tileW * 0.03f, eaveY + tileH * 0.10f)
-      lineTo(sideRight - tileW * 0.025f, eaveY + tileH * 0.07f)
-      lineTo(sideRight - tileW * 0.025f, eaveY + tileH * 0.22f)
-      lineTo(wallRight + tileW * 0.03f, eaveY + tileH * 0.25f)
-      close()
-    }
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight + tileW * 0.03f, eaveY + tileH * 0.10f)
+    lineTo(sideRight - tileW * 0.025f, eaveY + tileH * 0.07f)
+    lineTo(sideRight - tileW * 0.025f, eaveY + tileH * 0.22f)
+    lineTo(wallRight + tileW * 0.03f, eaveY + tileH * 0.25f)
+    close()
+  }
   drawPath(
-    sideWinPath,
+    scratchPath,
     color = if (isNightOrDusk) Color(0xFFFDE047).copy(alpha = 0.85f) else Color(0xFF38BDF8).copy(alpha = 0.80f),
   )
-  drawPath(sideWinPath, color = palette.timberDark, style = Stroke(width = 1.6f))
+  drawPath(scratchPath, color = palette.timberDark, style = Stroke(width = 1.6f))
 
   // 4. Brick Chimney with Stone Cap & Gentle Smoke Puff
   val chimX = wallLeft + wallWidth * 0.72f
@@ -282,16 +298,16 @@ fun DrawScope.drawPokemonHouse(
   )
 
   // 5. Pitched Shingled Roof (Front Slope + 3D Shaded Right Gable Slope)
-  val roofFront =
-    Path().apply {
-      moveTo(wallLeft + wallWidth * 0.14f, roofPeakY)
-      lineTo(wallRight - wallWidth * 0.12f, roofPeakY)
-      lineTo(wallRight + tileW * 0.04f, eaveY + tileH * 0.015f)
-      lineTo(wallLeft - tileW * 0.05f, eaveY + tileH * 0.015f)
-      close()
-    }
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallLeft + wallWidth * 0.14f, roofPeakY)
+    lineTo(wallRight - wallWidth * 0.12f, roofPeakY)
+    lineTo(wallRight + tileW * 0.04f, eaveY + tileH * 0.015f)
+    lineTo(wallLeft - tileW * 0.05f, eaveY + tileH * 0.015f)
+    close()
+  }
   drawPath(
-    path = roofFront,
+    path = scratchPath,
     brush =
       Brush.verticalGradient(
         colors = listOf(palette.roofHighlight, palette.roofMid, palette.roofShadow),
@@ -300,14 +316,14 @@ fun DrawScope.drawPokemonHouse(
       ),
   )
 
-  val roofSide =
-    Path().apply {
-      moveTo(wallRight - wallWidth * 0.12f, roofPeakY)
-      lineTo(sideRight + tileW * 0.03f, eaveY - tileH * 0.045f)
-      lineTo(wallRight + tileW * 0.04f, eaveY + tileH * 0.015f)
-      close()
-    }
-  drawPath(path = roofSide, color = palette.roofDeepShadow)
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight - wallWidth * 0.12f, roofPeakY)
+    lineTo(sideRight + tileW * 0.03f, eaveY - tileH * 0.045f)
+    lineTo(wallRight + tileW * 0.04f, eaveY + tileH * 0.015f)
+    close()
+  }
+  drawPath(path = scratchPath, color = palette.roofDeepShadow)
 
   // Staggered roof tile shingle courses on front slope
   val tileRows = 3
@@ -416,15 +432,15 @@ fun DrawScope.drawPokemonHouse(
   }
 
   // Porch canopy roof overhang above doorway
-  val porchRoof =
-    Path().apply {
-      moveTo(porchLeft - tileW * 0.02f, doorTop - tileH * 0.02f)
-      lineTo(doorCenterX, doorTop - tileH * 0.11f)
-      lineTo(porchLeft + porchSpan + tileW * 0.02f, doorTop - tileH * 0.02f)
-      close()
-    }
-  drawPath(porchRoof, color = palette.roofMid)
-  drawPath(porchRoof, color = palette.timberLight, style = Stroke(width = 1.5f))
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(porchLeft - tileW * 0.02f, doorTop - tileH * 0.02f)
+    lineTo(doorCenterX, doorTop - tileH * 0.11f)
+    lineTo(porchLeft + porchSpan + tileW * 0.02f, doorTop - tileH * 0.02f)
+    close()
+  }
+  drawPath(scratchPath, color = palette.roofMid)
+  drawPath(scratchPath, color = palette.timberLight, style = Stroke(width = 1.5f))
 
   // Door recess & oak frame
   drawRoundRect(
@@ -505,14 +521,14 @@ fun DrawScope.drawPokemonHouse(
   // Interactive floating threshold arrow when player is standing right in front of the house
   if (isEntranceHighlighted) {
     val arrowY = roofPeakY - tileH * 0.04f - pulseAlpha * 3f
-    val arrow =
-      Path().apply {
-        moveTo(doorCenterX, arrowY + tileH * 0.08f)
-        lineTo(doorCenterX - tileW * 0.07f, arrowY)
-        lineTo(doorCenterX + tileW * 0.07f, arrowY)
-        close()
-      }
-    drawPath(arrow, color = GoldenCompass)
+    scratchPath.rewind()
+    scratchPath.apply {
+      moveTo(doorCenterX, arrowY + tileH * 0.08f)
+      lineTo(doorCenterX - tileW * 0.07f, arrowY)
+      lineTo(doorCenterX + tileW * 0.07f, arrowY)
+      close()
+    }
+    drawPath(scratchPath, color = GoldenCompass)
   }
 }
 
@@ -542,16 +558,16 @@ fun DrawScope.drawPokemonMart(
   val baseBottom = top + tileH * 0.88f
 
   // Stone base
+  val scratchPath = acquireScratchPath()
   drawRect(Color(0xFF94A3B8), Offset(wallLeft, foundationTop), Size(wallRight - wallLeft, baseBottom - foundationTop))
-  val sideBase =
-    Path().apply {
-      moveTo(wallRight, foundationTop)
-      lineTo(sideRight, foundationTop - tileH * 0.04f)
-      lineTo(sideRight, baseBottom - tileH * 0.04f)
-      lineTo(wallRight, baseBottom)
-      close()
-    }
-  drawPath(sideBase, Color(0xFF64748B))
+  scratchPath.apply {
+    moveTo(wallRight, foundationTop)
+    lineTo(sideRight, foundationTop - tileH * 0.04f)
+    lineTo(sideRight, baseBottom - tileH * 0.04f)
+    lineTo(wallRight, baseBottom)
+    close()
+  }
+  drawPath(scratchPath, Color(0xFF64748B))
 
   // Front crisp storefront wall + shaded right wall
   drawRect(
@@ -564,31 +580,31 @@ fun DrawScope.drawPokemonMart(
     topLeft = Offset(wallLeft, eaveY),
     size = Size(wallRight - wallLeft, foundationTop - eaveY),
   )
-  val sideWall =
-    Path().apply {
-      moveTo(wallRight, eaveY)
-      lineTo(sideRight, eaveY - tileH * 0.04f)
-      lineTo(sideRight, foundationTop - tileH * 0.04f)
-      lineTo(wallRight, foundationTop)
-      close()
-    }
-  drawPath(sideWall, Color(0xFFCBD5E1))
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight, eaveY)
+    lineTo(sideRight, eaveY - tileH * 0.04f)
+    lineTo(sideRight, foundationTop - tileH * 0.04f)
+    lineTo(wallRight, foundationTop)
+    close()
+  }
+  drawPath(scratchPath, Color(0xFFCBD5E1))
 
   // Ambient occlusion under roof awning
   drawRect(Color.Black.copy(alpha = 0.20f), Offset(wallLeft, eaveY), Size(wallRight - wallLeft, tileH * 0.05f))
 
   // Cobalt-blue pitched mansard roof + 3D side roof
   val roofTopY = bTop + bHeight * 0.08f
-  val roofFront =
-    Path().apply {
-      moveTo(wallLeft + tileW * 0.08f, roofTopY)
-      lineTo(wallRight - tileW * 0.06f, roofTopY)
-      lineTo(wallRight + tileW * 0.03f, eaveY)
-      lineTo(wallLeft - tileW * 0.04f, eaveY)
-      close()
-    }
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallLeft + tileW * 0.08f, roofTopY)
+    lineTo(wallRight - tileW * 0.06f, roofTopY)
+    lineTo(wallRight + tileW * 0.03f, eaveY)
+    lineTo(wallLeft - tileW * 0.04f, eaveY)
+    close()
+  }
   drawPath(
-    roofFront,
+    scratchPath,
     brush =
       Brush.verticalGradient(
         colors = listOf(Color(0xFF60A5FA), SapphireSky, Color(0xFF1D4ED8)),
@@ -596,14 +612,14 @@ fun DrawScope.drawPokemonMart(
         endY = eaveY,
       ),
   )
-  val roofSide =
-    Path().apply {
-      moveTo(wallRight - tileW * 0.06f, roofTopY)
-      lineTo(sideRight + tileW * 0.02f, eaveY - tileH * 0.04f)
-      lineTo(wallRight + tileW * 0.03f, eaveY)
-      close()
-    }
-  drawPath(roofSide, Color(0xFF1E40AF))
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight - tileW * 0.06f, roofTopY)
+    lineTo(sideRight + tileW * 0.02f, eaveY - tileH * 0.04f)
+    lineTo(wallRight + tileW * 0.03f, eaveY)
+    close()
+  }
+  drawPath(scratchPath, Color(0xFF1E40AF))
 
   // White storefront fascia trim + "M" Poké Mart emblem badge on roof
   drawRect(
@@ -681,41 +697,41 @@ fun DrawScope.drawHealingPavilion(
   val baseBottom = top + tileH * 0.88f
 
   // Stepped pearl-stone base
+  val scratchPath = acquireScratchPath()
   drawRect(Color(0xFF94A3B8), Offset(wallLeft, foundationTop), Size(wallRight - wallLeft, baseBottom - foundationTop))
-  val sideBase =
-    Path().apply {
-      moveTo(wallRight, foundationTop)
-      lineTo(sideRight, foundationTop - tileH * 0.04f)
-      lineTo(sideRight, baseBottom - tileH * 0.04f)
-      lineTo(wallRight, baseBottom)
-      close()
-    }
-  drawPath(sideBase, Color(0xFF64748B))
+  scratchPath.apply {
+    moveTo(wallRight, foundationTop)
+    lineTo(sideRight, foundationTop - tileH * 0.04f)
+    lineTo(sideRight, baseBottom - tileH * 0.04f)
+    lineTo(wallRight, baseBottom)
+    close()
+  }
+  drawPath(scratchPath, Color(0xFF64748B))
 
   // Sanctuary walls & shaded right wall
   drawRect(Color(0xFFF1F5F9), Offset(wallLeft, eaveY), Size(wallRight - wallLeft, foundationTop - eaveY))
-  val sideWall =
-    Path().apply {
-      moveTo(wallRight, eaveY)
-      lineTo(sideRight, eaveY - tileH * 0.04f)
-      lineTo(sideRight, foundationTop - tileH * 0.04f)
-      lineTo(wallRight, foundationTop)
-      close()
-    }
-  drawPath(sideWall, Color(0xFFCBD5E1))
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight, eaveY)
+    lineTo(sideRight, eaveY - tileH * 0.04f)
+    lineTo(sideRight, foundationTop - tileH * 0.04f)
+    lineTo(wallRight, foundationTop)
+    close()
+  }
+  drawPath(scratchPath, Color(0xFFCBD5E1))
 
   // Emerald sanctuary roof
   val roofTopY = bTop + bHeight * 0.08f
-  val roofFront =
-    Path().apply {
-      moveTo(wallLeft + tileW * 0.12f, roofTopY)
-      lineTo(wallRight - tileW * 0.10f, roofTopY)
-      lineTo(wallRight + tileW * 0.03f, eaveY)
-      lineTo(wallLeft - tileW * 0.04f, eaveY)
-      close()
-    }
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallLeft + tileW * 0.12f, roofTopY)
+    lineTo(wallRight - tileW * 0.10f, roofTopY)
+    lineTo(wallRight + tileW * 0.03f, eaveY)
+    lineTo(wallLeft - tileW * 0.04f, eaveY)
+    close()
+  }
   drawPath(
-    roofFront,
+    scratchPath,
     brush =
       Brush.verticalGradient(
         colors = listOf(Color(0xFF5EEAD4), EmeraldMeadow, Color(0xFF0F766E)),
@@ -723,14 +739,14 @@ fun DrawScope.drawHealingPavilion(
         endY = eaveY,
       ),
   )
-  val roofSide =
-    Path().apply {
-      moveTo(wallRight - tileW * 0.10f, roofTopY)
-      lineTo(sideRight + tileW * 0.02f, eaveY - tileH * 0.04f)
-      lineTo(wallRight + tileW * 0.03f, eaveY)
-      close()
-    }
-  drawPath(roofSide, Color(0xFF115E59))
+  scratchPath.rewind()
+  scratchPath.apply {
+    moveTo(wallRight - tileW * 0.10f, roofTopY)
+    lineTo(sideRight + tileW * 0.02f, eaveY - tileH * 0.04f)
+    lineTo(wallRight + tileW * 0.03f, eaveY)
+    close()
+  }
+  drawPath(scratchPath, Color(0xFF115E59))
 
   // Glowing healing crest medallion
   val cx = (wallLeft + wallRight) / 2f

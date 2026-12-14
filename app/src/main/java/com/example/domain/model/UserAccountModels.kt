@@ -1,7 +1,6 @@
 package com.example.domain.model
 
 import androidx.annotation.Keep
-import com.example.data.local.PokedexEntryEntity
 import com.example.domain.battle.StatusCondition
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
@@ -47,12 +46,20 @@ sealed interface CloudSyncStatus {
   data class Error(val message: String) : CloudSyncStatus
 }
 
+data class PokedexEntry(
+  val speciesId: Int,
+  val seen: Boolean,
+  val caught: Boolean,
+  val firstSeenAt: Long = System.currentTimeMillis(),
+  val caughtAt: Long? = null,
+)
+
 data class CloudSaveBundle(
   val account: UserAccount,
   val trainer: TrainerProfile,
   val ownedPokemon: List<OwnedPokemon>,
   val inventory: List<InventoryItem>,
-  val pokedexEntries: List<PokedexEntryEntity>,
+  val pokedexEntries: List<PokedexEntry>,
   val syncVersion: Long,
   val adventureProgress: ExplorationProgress? = null,
 )
@@ -182,7 +189,7 @@ object CloudJsonCodec {
     }
   }
 
-  fun encodePokedex(entries: List<PokedexEntryEntity>): String {
+  fun encodePokedex(entries: List<PokedexEntry>): String {
     val array = JSONArray()
     entries.forEach { entry ->
       array.put(pokedexEntryToJson(entry))
@@ -191,11 +198,11 @@ object CloudJsonCodec {
   }
 
   fun chunkPokedexEntries(
-    entries: List<PokedexEntryEntity>,
+    entries: List<PokedexEntry>,
     maxChunkBytes: Int,
   ): List<String> = chunkByJsonElementSize(entries, maxChunkBytes) { pokedexEntryToJson(it) }
 
-  private fun pokedexEntryToJson(entry: PokedexEntryEntity): JSONObject =
+  private fun pokedexEntryToJson(entry: PokedexEntry): JSONObject =
     JSONObject().apply {
       put("speciesId", entry.speciesId)
       put("seen", entry.seen)
@@ -204,12 +211,12 @@ object CloudJsonCodec {
       put("caughtAt", entry.caughtAt ?: 0L)
     }
 
-  fun decodePokedex(json: String): List<PokedexEntryEntity> {
+  fun decodePokedex(json: String): List<PokedexEntry> {
     if (json.isBlank()) return emptyList()
     return decodePokedexStrict(json).getOrDefault(emptyList())
   }
 
-  fun decodePokedexStrict(json: String): Result<List<PokedexEntryEntity>> {
+  fun decodePokedexStrict(json: String): Result<List<PokedexEntry>> {
     val trimmed = json.trim()
     if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
       return Result.failure(CloudDataCorruptedException("Pokédex JSON payload is blank or truncated."))
@@ -226,7 +233,7 @@ object CloudJsonCodec {
             }
             val caughtAt = obj.optLong("caughtAt", 0L).takeIf { it > 0L }
             add(
-              PokedexEntryEntity(
+              PokedexEntry(
                 speciesId = speciesId,
                 seen = obj.optBoolean("seen", true),
                 caught = obj.optBoolean("caught", false),

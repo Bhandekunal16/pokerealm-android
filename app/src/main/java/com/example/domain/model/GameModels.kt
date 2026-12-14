@@ -25,6 +25,11 @@ data class PokemonMove(
   val statusChancePercent: Int = 0,
   val neverMisses: Boolean = false,
   val learnLevel: Int = 1,
+  val healPercent: Int = 0,
+  val recoilPercent: Int = 0,
+  val drainPercent: Int = 0,
+  val selfAttackStageDelta: Int = 0,
+  val targetAttackStageDelta: Int = 0,
 )
 
 enum class EvolutionTrigger {
@@ -391,6 +396,22 @@ data class BattleState(
   val weather: WeatherState = WeatherState.CLEAR,
   val playerFlashFireBoosted: Boolean = false,
   val enemyFlashFireBoosted: Boolean = false,
+  val battleId: String = "",
+  val rewardsClaimed: Boolean = false,
+  val requiresForcedSwitch: Boolean = false,
+  val playerAttackTrigger: Int = 0,
+  val enemyAttackTrigger: Int = 0,
+  val lastDamageToEnemy: Int = 0,
+  val lastDamageToPlayer: Int = 0,
+  val lastHitWasCritical: Boolean = false,
+  val lastEffectivenessBanner: String? = null,
+  val playerLeveledUp: Boolean = false,
+  val aiDifficulty: com.example.domain.battle.BattleAiDifficulty =
+    if (isTrainerBattle) {
+      com.example.domain.battle.BattleAiDifficulty.TRAINER_STRATEGIC
+    } else {
+      com.example.domain.battle.BattleAiDifficulty.WILD_SIMPLE
+    },
 )
 
 object TypeChart {
@@ -419,6 +440,11 @@ object MoveJsonCodec {
           put("statusChancePercent", move.statusChancePercent)
           put("neverMisses", move.neverMisses)
           put("learnLevel", move.learnLevel.coerceIn(1, 100))
+          if (move.healPercent != 0) put("healPercent", move.healPercent)
+          if (move.recoilPercent != 0) put("recoilPercent", move.recoilPercent)
+          if (move.drainPercent != 0) put("drainPercent", move.drainPercent)
+          if (move.selfAttackStageDelta != 0) put("selfAttackStageDelta", move.selfAttackStageDelta)
+          if (move.targetAttackStageDelta != 0) put("targetAttackStageDelta", move.targetAttackStageDelta)
         }
       )
     }
@@ -452,6 +478,11 @@ object MoveJsonCodec {
               statusChancePercent = obj.optInt("statusChancePercent", 0).coerceIn(0, 100),
               neverMisses = obj.optBoolean("neverMisses", false),
               learnLevel = obj.optInt("learnLevel", 1).coerceIn(1, 100),
+              healPercent = obj.optInt("healPercent", 0).coerceIn(0, 100),
+              recoilPercent = obj.optInt("recoilPercent", 0).coerceIn(0, 100),
+              drainPercent = obj.optInt("drainPercent", 0).coerceIn(0, 100),
+              selfAttackStageDelta = obj.optInt("selfAttackStageDelta", 0).coerceIn(-6, 6),
+              targetAttackStageDelta = obj.optInt("targetAttackStageDelta", 0).coerceIn(-6, 6),
             )
           )
         }

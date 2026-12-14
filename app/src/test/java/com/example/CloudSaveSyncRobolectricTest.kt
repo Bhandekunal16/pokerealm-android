@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.PokeRealmDatabase
-import com.example.data.local.PokedexEntryEntity
 import com.example.data.local.SeedCatalog
 import com.example.data.prefs.GamePreferencesRepository
 import com.example.data.remote.PokemonApiService
@@ -27,6 +26,7 @@ import com.example.domain.model.InventoryItem
 import com.example.domain.model.MoveJsonCodec
 import com.example.domain.model.OwnedPokemon
 import com.example.domain.model.PlayablePokemonMapper
+import com.example.domain.model.PokedexEntry
 import com.example.domain.model.SignOutOutcome
 import com.example.domain.model.TrainerProfile
 import com.example.domain.model.UserAccount
@@ -229,7 +229,7 @@ class CloudSaveSyncRobolectricTest {
   fun `large pokedex and team chunking preserve all entries without truncation`() {
     val largeDex =
       (1..1200).map { id ->
-        PokedexEntryEntity(
+        PokedexEntry(
           speciesId = id,
           seen = true,
           caught = id % 3 == 0,
@@ -370,7 +370,7 @@ class CloudSaveSyncRobolectricTest {
       trainer: TrainerProfile,
       ownedPokemon: List<OwnedPokemon>,
       inventory: List<InventoryItem>,
-      pokedexEntries: List<PokedexEntryEntity>,
+      pokedexEntries: List<PokedexEntry>,
       expectedBaseVersion: Long?,
       adventureProgress: ExplorationProgress?,
     ): Result<Long> {

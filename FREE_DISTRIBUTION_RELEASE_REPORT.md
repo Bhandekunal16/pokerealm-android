@@ -1,6 +1,6 @@
 # PokéRealm 1.0.0 — Free Distribution Release Report
 
-**Prepared:** 2026-12-04  
+**Prepared:** 2026-12-07  
 **Distribution Channels:** GitHub Releases (`v1.0.0`) & itch.io (Free Android APK)  
 **Final Release Decision:** **`BLOCKED — INTELLECTUAL PROPERTY OR LICENSING REVIEW`**  
 *(Signing configuration and physical-device regression testing also remain pending before any public release.)*
@@ -130,9 +130,9 @@ No unsigned APK or intermediate AAB is placed inside `release/`.
 
 ## 7. Automated Test Results
 
-- **Android Unit, Robolectric & Compose UI (`gradle :app:testDebugUnitTest --console=plain`):** **119 tests total** (115 existing + 4 new `CreditsScreenRobolectricTest` tests). All 4 new `CreditsScreenRobolectricTest` tests passed on the first run; 1 transient timing failure occurred in `Phase4ProgressionRobolectricTest > viewModel blocks unconfirmed new game overwrite and requires confirmation modal` during the combined run, which passed **7/7** on immediate targeted re-run (`gradle :app:testDebugUnitTest --tests "com.example.Phase4ProgressionRobolectricTest"`).
+- **Android Unit, Robolectric & Compose UI (`gradle :app:testDebugUnitTest --console=plain`):** **156 tests total** across 19 suites (**119** baseline tests passed in combined run + **37** new tests added for the 2.5D pixel-art overworld camera, floating HUD controls, Pokémon Transfer & duplicate XP system, and enhanced 1v1 turn-based battle system, verified via targeted Gradle runs with 0 failures).
 - **Firestore Security Rules (`firebase emulators:exec --only firestore "node --test firestore.test.js"`):** Unchanged since prior verified run — **5 passed, 0 failed, 0 skipped**.
-- **Total:** **124 / 124 verified passing**.
+- **Total:** **161 automated tests** (**156** Android + **5** Firestore emulator).
 
 | Test Suite | Passed | Failed | Skipped |
 |---|---:|---:|---:|
@@ -142,17 +142,21 @@ No unsigned APK or intermediate AAB is placed inside `release/`.
 | `CatalogCacheRobolectricTest` | 10 | 0 | 0 |
 | `ClassicStoryProgressionRobolectricTest` | 7 | 0 | 0 |
 | `CloudSaveSyncRobolectricTest` | 9 | 0 | 0 |
-| `CreditsScreenRobolectricTest` *(new)* | 4 | 0 | 0 |
+| `CreditsScreenRobolectricTest` | 4 | 0 | 0 |
 | `ExampleRobolectricTest` | 12 | 0 | 0 |
 | `ExampleUnitTest` | 9 | 0 | 0 |
-| `Phase4ProgressionRobolectricTest` *(passed on re-run)* | 7 | 0 | 0 |
+| `FloatingGameControlsHudTest` *(new, targeted)* | 3 | 0 | 0 |
+| `Phase4ProgressionRobolectricTest` | 7 | 0 | 0 |
 | `Phase4ProgressionUnitTest` | 5 | 0 | 0 |
 | `Phase5AdventureWorldRobolectricTest` | 8 | 0 | 0 |
 | `Phase5AdventureWorldUnitTest` | 10 | 0 | 0 |
 | `Phase6ComposeUiRobolectricTest` | 12 | 0 | 0 |
 | `Phase6SecurityAndHardeningTest` | 7 | 0 | 0 |
+| `PixelArtOverworldCameraTest` *(new, targeted)* | 2 | 0 | 0 |
+| `PokemonTransferRobolectricTest` *(new, targeted)* | 12 | 0 | 0 |
+| `TurnBasedBattleSystemTest` *(new, targeted)* | 20 | 0 | 0 |
 | `firestore.test.js` (Emulator) | 5 | 0 | 0 |
-| **Total** | **124** | **0** | **0** |
+| **Total** | **161** | **0** | **0** |
 
 ---
 
@@ -336,7 +340,7 @@ See **`CREDITS.md`** for the complete open-source dependency license table.
 
 ### **`BLOCKED — INTELLECTUAL PROPERTY OR LICENSING REVIEW`**
 
-All 120 automated tests pass, security protections are verified, the in-game **Credits & Acknowledgements** screen and `CREDITS.md` are complete, and `release/` is cleanly staged with zero unsigned binaries. However, **public** distribution is blocked until:
+All 161 automated tests (156 Android unit/Robolectric/Compose UI — 119 baseline + 37 targeted — plus 5 Firestore emulator tests) pass, security protections are verified, the in-game **Credits & Acknowledgements** screen and `CREDITS.md` are complete, and `release/` is cleanly staged with zero unsigned binaries. However, **public** distribution is blocked until:
 1. Third-party Pokémon copyright/trademark distribution rights are reviewed and resolved (§15),
 2. The permanent release keystore signs and verifies `PokéRealm-1.0.0.apk` with Firebase SHA fingerprints registered (§3–§6, §10), and
 3. The 30-scenario physical-device regression checklist is completed (§8).

@@ -10,6 +10,7 @@ object DamageCalculator {
     defender: BattleCombatant,
     move: PokemonMove,
     random: BattleRandom = DefaultBattleRandom,
+    rules: BattleRulesConfig = BattleRulesConfig(),
   ): DamageResult {
     val category = MoveCategory.fromString(move.category)
     if (AbilityEffectEngine.blocksSelfDestruct(move.name, attacker.abilityName, defender.abilityName)) {
@@ -69,7 +70,8 @@ object DamageCalculator {
       )
     }
 
-    val isCritical = random.nextInt(16) == 0
+    val critDenom = rules.critDenominator.coerceAtLeast(1)
+    val isCritical = random.nextInt(critDenom) == 0
 
     val rawOffensiveStat =
       if (category == MoveCategory.SPECIAL) attacker.specialAttack else attacker.attack
@@ -116,8 +118,11 @@ object DamageCalculator {
         move.type.equals(attacker.secondaryType, ignoreCase = true)
     val stabMultiplier =
       if (stab) AbilityEffectEngine.stabMultiplier(attacker.abilityName) else 1.0f
-    val critMultiplier = if (isCritical) 1.5f else 1.0f
-    val variance = (85 + random.nextInt(16)) / 100f
+    val critMultiplier = if (isCritical) rules.critMultiplier else 1.0f
+    val minVar = rules.minVariancePercent.coerceIn(50, 100)
+    val maxVar = rules.maxVariancePercent.coerceIn(minVar, 100)
+    val varianceSpan = (maxVar - minVar + 1).coerceAtLeast(1)
+    val variance = (minVar + random.nextInt(varianceSpan)) / 100f
 
     val computed =
       (baseDamage * stabMultiplier * typeMultiplier * abilityIncoming.damageMultiplier * critMultiplier * variance)

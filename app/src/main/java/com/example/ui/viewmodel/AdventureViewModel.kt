@@ -68,6 +68,8 @@ sealed interface AdventureDialog {
     val canClaimReward: Boolean,
     val resolvedDialogue: String? = null,
     val statusLabel: String? = null,
+    val trainerProfile: com.example.domain.battle.NpcTrainerBattleProfile? = null,
+    val trainerLeadSpecies: com.example.domain.model.PokemonSpecies? = null,
   ) : AdventureDialog
 
   data class PuzzleChallenge(
@@ -721,6 +723,14 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
         trainerBadges = trainerBadges,
       )
 
+    val trainerProfile = com.example.domain.battle.TrainerBattleManager.npcTrainerProfile(npc.id)
+    val leadSpecies =
+      trainerProfile?.let { profile ->
+        com.example.data.local.SeedCatalog.initialSpecies.firstOrNull {
+          it.id == profile.leadSlot.speciesId
+        }
+      }
+
     _activeDialog.value =
       AdventureDialog.NpcDialogue(
         npc = npc,
@@ -730,7 +740,36 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
         canClaimReward = readyToClaim,
         resolvedDialogue = dialogueText,
         statusLabel = availability.statusLabel,
+        trainerProfile = trainerProfile,
+        trainerLeadSpecies = leadSpecies,
       )
+  }
+
+  fun challengeNpcTrainer(dialog: AdventureDialog.NpcDialogue) {
+    val profile = dialog.trainerProfile ?: return
+    val loc = currentLocation.value
+    val activeWeather = progress.value.currentWeather
+    haptics.tap()
+    _activeDialog.value = null
+    viewModelScope.launch {
+      val lead =
+        adventureRepo.resolveSpeciesForEncounter(
+          speciesId = profile.leadSlot.speciesId,
+          enrichOnline = isOnline.value,
+        )
+      _pendingBattleRequest.value =
+        AdventureBattleRequest(
+          species = lead,
+          level = profile.leadSlot.level,
+          locationId = loc.id,
+          locationName = loc.name,
+          isTrainerBattle = true,
+          trainerName = dialog.npc.name,
+          weather = activeWeather,
+          customIntroLog = "${dialog.npc.name} wants to battle! \"${profile.introLine}\" Sent out ${lead.displayName}!",
+          customRosterSpeciesLevels = profile.team.map { it.speciesId to it.level },
+        )
+    }
   }
 
   fun acceptQuestFromNpc(questId: String) {

@@ -1,13 +1,13 @@
 package com.example.domain.repository
 
 import android.content.Context
-import com.example.data.local.PokedexEntryEntity
 import com.example.domain.model.AuthSessionState
 import com.example.domain.model.CloudSaveBundle
 import com.example.domain.model.CloudSyncStatus
 import com.example.domain.model.ExplorationProgress
 import com.example.domain.model.InventoryItem
 import com.example.domain.model.OwnedPokemon
+import com.example.domain.model.PokedexEntry
 import com.example.domain.model.SyncConflictInfo
 import com.example.domain.model.TrainerProfile
 import com.example.domain.model.UserAccount
@@ -42,7 +42,7 @@ interface CloudSaveRemoteDataSource {
     trainer: TrainerProfile,
     ownedPokemon: List<OwnedPokemon>,
     inventory: List<InventoryItem>,
-    pokedexEntries: List<PokedexEntryEntity>,
+    pokedexEntries: List<PokedexEntry>,
     expectedBaseVersion: Long?,
     adventureProgress: ExplorationProgress? = null,
   ): Result<Long>

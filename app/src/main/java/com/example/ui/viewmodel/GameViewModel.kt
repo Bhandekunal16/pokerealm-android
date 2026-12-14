@@ -6,31 +6,23 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.example.PokeRealmApp
-import com.example.data.local.PokedexEntryEntity
 import com.example.data.local.SeedCatalog
 import com.example.data.prefs.GameSettings
-import com.example.data.worker.CatalogSyncScheduler
-import com.example.data.repository.EvolutionItemUseResult
 import com.example.data.repository.StarterStartOutcome
-import com.example.domain.battle.BattleAction
-import com.example.domain.battle.BattleEngine
-import com.example.domain.battle.TrainerBattleManager
+import com.example.data.worker.CatalogSyncScheduler
 import com.example.domain.model.Achievement
 import com.example.domain.model.AdventureBattleRequest
 import com.example.domain.model.AuthSessionState
 import com.example.domain.model.BattleOutcome
 import com.example.domain.model.BattleState
 import com.example.domain.model.BattleSubMenu
-import com.example.domain.model.BossChallengeDecision
 import com.example.domain.model.CatalogSyncState
 import com.example.domain.model.ClassicStoryCatalog
-import com.example.domain.model.EvolutionRequirement
 import com.example.domain.model.InventoryItem
-import com.example.domain.model.ItemCategory
 import com.example.domain.model.OwnedPokemon
-import com.example.domain.model.PlayablePokemonMapper
 import com.example.domain.model.PokedexCatalogRow
 import com.example.domain.model.PokedexDiscoveryFilter
+import com.example.domain.model.PokedexEntry
 import com.example.domain.model.PokedexFilterState
 import com.example.domain.model.PokedexSortOrder
 import com.example.domain.model.PokemonMove
@@ -42,7 +34,8 @@ import com.example.domain.model.StoryProgressionEngine
 import com.example.domain.model.TileType
 import com.example.domain.model.TrainerProfile
 import com.example.domain.model.WorldZone
-import com.example.domain.progression.EvolutionEngine
+import com.example.ui.components.NatureBiome
+import com.example.ui.components.biomeFromWorldZone
 import com.example.world.InteractionKind
 import com.example.world.NearbyInteraction
 import com.example.world.PlayerCharacterState
@@ -68,70 +61,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.math.roundToInt
 import kotlin.random.Random
-
-enum class AppStage {
-  SPLASH,
-  STARTER_SELECT,
-  PLAYING,
-}
-
-enum class GameTab {
-  WORLD,
-  PARTY,
-  POKEDEX,
-  BAG,
-  TRAINER,
-}
-
-sealed interface ActiveModal {
-  data class ShrineHeal(val message: String) : ActiveModal
-  data class SignInfo(val title: String, val message: String) : ActiveModal
-  data class Evolution(val beforeName: String, val afterSpecies: PokemonSpecies) : ActiveModal
-  data class MoveLearnPrompt(
-    val pokemonUid: Long,
-    val pokemonName: String,
-    val currentMoves: List<PokemonMove>,
-    val newMove: PokemonMove,
-  ) : ActiveModal
-  data class EvolutionChoice(
-    val pokemonUid: Long,
-    val pokemonName: String,
-    val options: List<EvolutionRequirement>,
-    val consumedItemId: String?,
-  ) : ActiveModal
-  data object NewAdventureResetConfirm : ActiveModal
-  data object ExitConfirm : ActiveModal
-  data object BattleRunConfirm : ActiveModal
-}
-
-enum class ActiveSubPage {
-  SETTINGS,
-  STORE,
-  HOUSE_INTERIOR,
-}
-
-data class HouseInteriorState(
-  val title: String,
-  val subtitle: String,
-  val biome: com.example.ui.components.NatureBiome,
-)
-
-sealed interface SyncUiState {
-  data object Idle : SyncUiState
-  data object Syncing : SyncUiState
-  data class Success(val syncedCount: Int) : SyncUiState
-  data class Error(val message: String) : SyncUiState
-}
-
-data class BattleCompletionEvent(
-  val outcome: BattleOutcome,
-  val speciesId: Int,
-  val isDungeonBoss: Boolean,
-  val isLegendaryEncounter: Boolean,
-  val adventureLocationId: String,
-)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -177,7 +107,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   val inventory: StateFlow<List<InventoryItem>> =
     repo.inventory.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-  val pokedexEntries: StateFlow<Map<Int, PokedexEntryEntity>> =
+  val pokedexEntries: StateFlow<Map<Int, PokedexEntry>> =
     repo.pokedexEntries.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
   val catalogSyncState: StateFlow<CatalogSyncState> =
@@ -227,6 +157,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private val _bannerMessage = MutableStateFlow<String?>(null)
   val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
+  private val _transferUiState = MutableStateFlow<PokemonTransferUiState?>(null)
+  val transferUiState: StateFlow<PokemonTransferUiState?> = _transferUiState.asStateFlow()
+
   private val _playerCharacterState = MutableStateFlow(PlayerCharacterState())
   val playerCharacterState: StateFlow<PlayerCharacterState> = _playerCharacterState.asStateFlow()
 
@@ -267,12 +200,47 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private val _resolvedPendingMoveKeys = MutableStateFlow<Set<String>>(emptySet())
   private var autoSyncedOnce = false
   private var moveIdleResetJob: Job? = null
-  private var battleLaunchInFlight = false
   private var starterResetAuthorized = false
   private val starterMutex = Mutex()
-  private val battleEngine = BattleEngine()
-  private val battleTurnMutex = Mutex()
-  private val itemActionMutex = Mutex()
+
+  private val battleCoordinator =
+    GameViewModelBattleCoordinator(
+      repo = repo,
+      catalogRepo = catalogRepo,
+      haptics = haptics,
+      sound = sound,
+      scope = viewModelScope,
+      party = party,
+      inventory = inventory,
+      isOnline = isOnline,
+      trainerProfile = trainerProfile,
+      battleState = _battleState,
+      activeModal = _activeModal,
+      adventureBattleCompleted = _adventureBattleCompleted,
+      openModal = ::openModal,
+      showBanner = ::showBanner,
+      onAchievementUnlocked = ::onAchievementUnlocked,
+      triggerBackgroundCloudBackup = ::triggerBackgroundCloudBackup,
+      triggerHealingShrine = ::triggerHealingShrine,
+    )
+
+  private val inventoryCoordinator =
+    GameViewModelInventoryCoordinator(
+      repo = repo,
+      haptics = haptics,
+      sound = sound,
+      scope = viewModelScope,
+      allOwned = allOwned,
+      speciesCatalog = speciesCatalog,
+      inventory = inventory,
+      battleState = battleState,
+      activeModal = _activeModal,
+      transferUiState = _transferUiState,
+      openModal = ::openModal,
+      showBanner = ::showBanner,
+      onAchievementUnlocked = ::onAchievementUnlocked,
+      triggerBackgroundCloudBackup = ::triggerBackgroundCloudBackup,
+    )
 
   private fun pendingMoveKey(pokemonUid: Long, moveName: String): String =
     "$pokemonUid:${moveName.trim().lowercase()}"
@@ -281,12 +249,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       repo.ensureSeeded()
       val cacheValid = catalogRepo.isCatalogCacheValid()
-      runCatching {
+      try {
         CatalogSyncScheduler.scheduleInitialAndPeriodicSync(
           context = app,
           shouldRunImmediateSync = !cacheValid,
           policy = catalogRepo.cachePolicy,
         )
+      } catch (_: Exception) {
+        // WorkManager may be uninitialized in Robolectric unit tests.
       }
     }
     viewModelScope.launch {
@@ -342,6 +312,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
   fun onAppPause() {
     sound.onAppPause()
+    val currentBattle = _battleState.value
+    if (currentBattle != null && currentBattle.isAnimating && currentBattle.outcome == BattleOutcome.ONGOING) {
+      _battleState.value =
+        currentBattle.copy(
+          isAnimating = false,
+          isThrowingBall = false,
+          captureBallShakes = 0,
+          isPlayerTurn = true,
+        )
+    }
     triggerBackgroundCloudBackup()
   }
 
@@ -428,9 +408,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
               triggerBackgroundCloudBackup()
               showBanner("Welcome to PokéRealm, ${trainerName.trim().ifBlank { "Ashwin" }}!")
             }
-            is StarterStartOutcome.Rejected -> {
-              showBanner(outcome.message)
-            }
+            is StarterStartOutcome.Rejected -> showBanner(outcome.message)
           }
         }
       } finally {
@@ -457,11 +435,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     _activeSubPage.value = ActiveSubPage.STORE
   }
 
-  fun openHouseInterior(
-    title: String,
-    subtitle: String,
-    biome: com.example.ui.components.NatureBiome,
-  ) {
+  fun openHouseInterior(title: String, subtitle: String, biome: NatureBiome) {
     haptics.tap()
     sound.playStep()
     stopPlayerMovement()
@@ -531,62 +505,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  fun confirmEvolutionChoice(pokemonUid: Long, targetSpeciesId: Int, consumedItemId: String?) {
-    haptics.tap()
-    viewModelScope.launch {
-      itemActionMutex.withLock {
-        val beforeName = allOwned.value.firstOrNull { it.uid == pokemonUid }?.displayName ?: "Pokémon"
-        when (val res = repo.evolvePokemonWithTarget(pokemonUid, targetSpeciesId, consumedItemId)) {
-          is EvolutionItemUseResult.Evolved -> {
-            res.achievements.forEach { onAchievementUnlocked(it) }
-            haptics.evolve()
-            sound.playCaptureSuccess()
-            _activeModal.value = ActiveModal.Evolution(beforeName, res.targetSpecies)
-            triggerBackgroundCloudBackup()
-          }
-          is EvolutionItemUseResult.Rejected -> {
-            _activeModal.value = null
-            showBanner(res.message)
-          }
-          is EvolutionItemUseResult.NeedsBranchChoice -> Unit
-        }
-      }
-    }
-  }
+  fun confirmEvolutionChoice(pokemonUid: Long, targetSpeciesId: Int, consumedItemId: String?) =
+    inventoryCoordinator.confirmEvolutionChoice(pokemonUid, targetSpeciesId, consumedItemId)
 
-  fun triggerManualEvolution(pokemonUid: Long) {
-    val mon = allOwned.value.firstOrNull { it.uid == pokemonUid } ?: return
-    val species = speciesCatalog.value.firstOrNull { it.id == mon.speciesId } ?: return
-    val eligible = EvolutionEngine.eligibleLevelOrFriendshipEvolutions(mon, species)
-    when {
-      eligible.isEmpty() -> {
-        showBanner("${mon.displayName} is not ready to evolve yet.")
-      }
-      eligible.size == 1 -> {
-        confirmEvolutionChoice(mon.uid, eligible.first().targetSpeciesId, consumedItemId = null)
-      }
-      else -> {
-        openModal(
-          ActiveModal.EvolutionChoice(
-            pokemonUid = mon.uid,
-            pokemonName = mon.displayName,
-            options = eligible,
-            consumedItemId = null,
-          )
-        )
-      }
-    }
-  }
+  fun triggerManualEvolution(pokemonUid: Long) = inventoryCoordinator.triggerManualEvolution(pokemonUid)
 
-  // --- Pokédex Filtering & Catalog Sync ---
   fun updatePokedexQuery(query: String) {
     _pokedexFilter.value = _pokedexFilter.value.copy(query = query)
   }
 
   fun updatePokedexTypeFilter(type: String?) {
     val current = _pokedexFilter.value.typeFilter
-    _pokedexFilter.value =
-      _pokedexFilter.value.copy(typeFilter = if (current == type) null else type)
+    _pokedexFilter.value = _pokedexFilter.value.copy(typeFilter = if (current == type) null else type)
   }
 
   fun updatePokedexDiscoveryFilter(filter: PokedexDiscoveryFilter) {
@@ -642,9 +572,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
     if (_syncState.value is SyncUiState.Syncing) return
     viewModelScope.launch {
-      if (!forceRefresh && catalogRepo.isCatalogCacheValid()) {
-        return@launch
-      }
+      if (!forceRefresh && catalogRepo.isCatalogCacheValid()) return@launch
       _syncState.value = SyncUiState.Syncing
       val res = catalogRepo.syncFullCatalog(forceRefresh = forceRefresh)
       res
@@ -654,14 +582,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         .onFailure { err ->
           _syncState.value = SyncUiState.Error(err.message ?: "Sync failed")
-          if (!silent) {
-            showBanner("Offline fallback active (${err.message ?: "network error"})")
-          }
+          if (!silent) showBanner("Offline fallback active (${err.message ?: "network error"})")
         }
     }
   }
 
-  // --- World Navigation ---
   fun stopPlayerMovement() {
     moveIdleResetJob?.cancel()
     moveIdleResetJob = null
@@ -669,22 +594,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun movePlayer(dx: Int, dy: Int) {
-    if (_battleState.value != null || _activeModal.value != null || battleLaunchInFlight) {
+    if (_battleState.value != null || _activeModal.value != null || battleCoordinator.battleLaunchInFlight) {
       stopPlayerMovement()
       return
     }
     val profile = trainerProfile.value ?: return
     val safeZoneId = StoryProgressionEngine.resolveSafeCurrentZoneId(profile, SeedCatalog.zones)
     val zone = SeedCatalog.zoneById(safeZoneId)
-    val newFacing =
-      WorldCollisionEngine.directionFromDelta(dx, dy, _playerCharacterState.value.facing)
-
+    val newFacing = WorldCollisionEngine.directionFromDelta(dx, dy, _playerCharacterState.value.facing)
     val nx = profile.playerX + dx
     val ny = profile.playerY + dy
 
     if (!WorldCollisionEngine.canMoveTo(zone, nx, ny)) {
-      _playerCharacterState.value =
-        _playerCharacterState.value.copy(facing = newFacing, isMoving = false)
+      _playerCharacterState.value = _playerCharacterState.value.copy(facing = newFacing, isMoving = false)
       haptics.tap()
       return
     }
@@ -707,36 +629,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     when (targetTile) {
       TileType.PORTAL_NEXT -> {
-        val nextZoneId = zone.nextZoneId
-        if (nextZoneId != null) {
+        zone.nextZoneId?.let { nextZoneId ->
           stopPlayerMovement()
-          when (val decision = StoryProgressionEngine.evaluateZoneEntry(profile, nextZoneId, SeedCatalog.zones)) {
-            is RegionEntryDecision.Locked -> {
-              haptics.tap()
-              showBanner(decision.message)
-            }
-            is RegionEntryDecision.Allowed -> {
-              viewModelScope.launch {
-                when (val persistedDecision = repo.switchClassicRegion(nextZoneId, spawnX = 1, spawnY = 4, addSteps = 1)) {
-                  is RegionEntryDecision.Allowed -> showBanner("Entered ${persistedDecision.zone.name}!")
-                  is RegionEntryDecision.Locked -> showBanner(persistedDecision.message)
-                }
-              }
-            }
-          }
+          enterPortalZone(nextZoneId, spawnX = 1, spawnY = 4, isForward = true)
           return
         }
       }
       TileType.PORTAL_PREV -> {
-        val prevZoneId = zone.prevZoneId
-        if (prevZoneId != null) {
+        zone.prevZoneId?.let { prevZoneId ->
           stopPlayerMovement()
-          viewModelScope.launch {
-            when (val decision = repo.switchClassicRegion(prevZoneId, spawnX = 8, spawnY = 7, addSteps = 1)) {
-              is RegionEntryDecision.Allowed -> showBanner("Returned to ${decision.zone.name}!")
-              is RegionEntryDecision.Locked -> showBanner(decision.message)
-            }
-          }
+          enterPortalZone(prevZoneId, spawnX = 8, spawnY = 7, isForward = false)
           return
         }
       }
@@ -757,9 +659,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     stopPlayerMovement()
     haptics.tap()
     when (val decision = StoryProgressionEngine.evaluateZoneEntry(profile, zoneId, SeedCatalog.zones)) {
-      is RegionEntryDecision.Locked -> {
-        showBanner(decision.message)
-      }
+      is RegionEntryDecision.Locked -> showBanner(decision.message)
       is RegionEntryDecision.Allowed -> {
         viewModelScope.launch {
           when (val persisted = repo.switchClassicRegion(decision.zone.id, spawnX = 4, spawnY = 4, addSteps = 0)) {
@@ -793,12 +693,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
   fun faceAndInteract(targetX: Int, targetY: Int) {
     val profile = trainerProfile.value ?: return
-    val dx = targetX - profile.playerX
-    val dy = targetY - profile.playerY
     val facing =
-      WorldCollisionEngine.directionFromDelta(dx, dy, _playerCharacterState.value.facing)
-    _playerCharacterState.value =
-      _playerCharacterState.value.copy(facing = facing, isMoving = false)
+      WorldCollisionEngine.directionFromDelta(
+        targetX - profile.playerX,
+        targetY - profile.playerY,
+        _playerCharacterState.value.facing,
+      )
+    _playerCharacterState.value = _playerCharacterState.value.copy(facing = facing, isMoving = false)
     interactAtCurrentTile()
   }
 
@@ -807,8 +708,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val safeZoneId = StoryProgressionEngine.resolveSafeCurrentZoneId(profile, SeedCatalog.zones)
     val zone = SeedCatalog.zoneById(safeZoneId)
     val isBossDefeated = StoryProgressionEngine.isRegionBossDefeated(profile, zone.id)
-    val isNextLocked =
-      zone.nextZoneId != null && !StoryProgressionEngine.isZoneUnlocked(profile, zone.nextZoneId)
+    val isNextLocked = zone.nextZoneId != null && !StoryProgressionEngine.isZoneUnlocked(profile, zone.nextZoneId)
     val interaction =
       WorldInteractionManager.findNearbyInteraction(
         zone = zone,
@@ -824,11 +724,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       InteractionKind.SHRINE -> triggerHealingShrine()
       InteractionKind.MART -> openStore()
       InteractionKind.HOUSE ->
-        openHouseInterior(
-          title = "${zone.name} Cottage",
-          subtitle = "Cozy Trainer Lodge",
-          biome = com.example.ui.components.biomeFromWorldZone(zone.id),
-        )
+        openHouseInterior("${zone.name} Cottage", "Cozy Trainer Lodge", biomeFromWorldZone(zone.id))
       InteractionKind.RIVAL -> startBossBattle(zone)
       InteractionKind.SIGN -> showZoneSign(zone)
       InteractionKind.TALL_GRASS -> triggerWildEncounter(zone)
@@ -840,8 +736,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
   fun searchTallGrass() {
     val profile = trainerProfile.value ?: return
-    val safeZoneId = StoryProgressionEngine.resolveSafeCurrentZoneId(profile, SeedCatalog.zones)
-    val zone = SeedCatalog.zoneById(safeZoneId)
+    val zone = SeedCatalog.zoneById(StoryProgressionEngine.resolveSafeCurrentZoneId(profile, SeedCatalog.zones))
     stopPlayerMovement()
     triggerWildEncounter(zone)
   }
@@ -853,8 +748,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val nextZoneName = zone.nextZoneId?.let { SeedCatalog.zoneById(it).name }
     viewModelScope.launch {
       val wildNames = repo.getZoneWildPreviewNames(zone, limit = 6)
-      val typeLabels =
-        zone.preferredTypes.joinToString(", ") { t -> t.replaceFirstChar { it.uppercase() } }
+      val typeLabels = zone.preferredTypes.joinToString(", ") { t -> t.replaceFirstChar { it.uppercase() } }
       val bossLine =
         if (bossCleared) {
           "Status: ${zone.bossTrainerName} defeated • ${meta?.badgeName ?: "Badge"} earned!"
@@ -865,8 +759,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       openModal(
         ActiveModal.SignInfo(
           title = zone.name,
-          message =
-            "${zone.subtitle}\n\nHabitats: $typeLabels\nWild Pokémon spotted: ${wildNames.joinToString(", ")}.\n\n$bossLine",
+          message = "${zone.subtitle}\n\nHabitats: $typeLabels\nWild Pokémon spotted: ${wildNames.joinToString(", ")}.\n\n$bossLine",
         )
       )
     }
@@ -881,514 +774,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  fun triggerWildEncounter(zone: WorldZone) {
-    if (_battleState.value != null || battleLaunchInFlight) return
-    val activeParty = party.value
-    val firstAliveIdx = activeParty.indexOfFirst { !it.isFainted }
-    if (firstAliveIdx < 0) {
-      triggerHealingShrine()
-      return
-    }
-    battleLaunchInFlight = true
-    viewModelScope.launch {
-      try {
-        val species = repo.pickWildEncounterSpecies(zone, enrichOnline = isOnline.value)
-        repo.markPokedexSeenAndCaught(species.id, caught = false)
-        val level = Random.nextInt(zone.minLevel, zone.maxLevel + 1)
-        startBattle(
-          species = species,
-          level = level,
-          zoneName = zone.name,
-          isTrainerBattle = false,
-          trainerName = null,
-          activeIndex = firstAliveIdx,
-        )
-      } finally {
-        battleLaunchInFlight = false
-      }
-    }
-  }
+  fun triggerWildEncounter(zone: WorldZone) = battleCoordinator.triggerWildEncounter(zone)
+  fun startBossBattle(zone: WorldZone) = battleCoordinator.startBossBattle(zone)
+  fun startAdventureBattle(request: AdventureBattleRequest) = battleCoordinator.startAdventureBattle(request)
+  fun setBattleSubMenu(menu: BattleSubMenu) = battleCoordinator.setBattleSubMenu(menu)
+  fun useMove(moveIndex: Int) = battleCoordinator.useMove(moveIndex)
+  fun throwBall(ballItemId: String) = battleCoordinator.throwBall(ballItemId)
+  fun usePotionInBattle(potionItemId: String) = battleCoordinator.usePotionInBattle(potionItemId)
+  fun switchBattlePokemon(partyIndex: Int) = battleCoordinator.switchBattlePokemon(partyIndex)
+  fun attemptRunBattle() = battleCoordinator.attemptRunBattle()
+  fun closeBattle() = battleCoordinator.closeBattle()
 
-  fun startBossBattle(zone: WorldZone) {
-    if (_battleState.value != null || _activeModal.value != null || battleLaunchInFlight) return
-    val profile = trainerProfile.value ?: return
-    when (val decision = StoryProgressionEngine.evaluateBossChallenge(profile, zone, SeedCatalog.zones)) {
-      is BossChallengeDecision.LockedRegion -> {
-        haptics.tap()
-        showBanner(decision.message)
-        return
-      }
-      is BossChallengeDecision.AlreadyDefeated -> {
-        haptics.tap()
-        showBanner(decision.message)
-        return
-      }
-      is BossChallengeDecision.Allowed -> Unit
-    }
-
-    val activeParty = party.value
-    val firstAliveIdx = activeParty.indexOfFirst { !it.isFainted }
-    if (firstAliveIdx < 0) {
-      triggerHealingShrine()
-      return
-    }
-    battleLaunchInFlight = true
-    viewModelScope.launch {
-      try {
-        val roster =
-          TrainerBattleManager.buildClassicBossRoster(zone) { id ->
-            val raw = repo.getSpecies(id) ?: return@buildClassicBossRoster null
-            if (isOnline.value && catalogRepo.needsDetailOrCacheEnrichment(raw)) {
-              catalogRepo.enrichSpeciesDetail(raw.id) ?: raw
-            } else {
-              catalogRepo.hydrateMovesAndAbilities(raw, allowNetwork = false)
-            }
-          }
-        roster.forEach { member -> repo.markPokedexSeenAndCaught(member.species.id, caught = false) }
-        val aceSpecies =
-          roster.lastOrNull()?.species
-            ?: repo.getSpecies(zone.bossSpeciesId)
-            ?: SeedCatalog.initialSpecies.first { it.id == 17 }
-        val badgeName = ClassicStoryCatalog.metadataFor(zone.id)?.badgeName ?: "Regional Badge"
-        startBattle(
-          species = aceSpecies,
-          level = zone.bossLevel,
-          zoneName = zone.name,
-          isTrainerBattle = true,
-          trainerName = zone.bossTrainerName,
-          activeIndex = firstAliveIdx,
-          classicBossZoneId = zone.id,
-          trainerRoster = roster,
-          customIntroLog = "${zone.bossTrainerName} challenges you for the $badgeName!",
-        )
-      } finally {
-        battleLaunchInFlight = false
-      }
-    }
-  }
-
-  fun startAdventureBattle(request: AdventureBattleRequest) {
-    if (_battleState.value != null || battleLaunchInFlight) return
-    val activeParty = party.value
-    val firstAliveIdx = activeParty.indexOfFirst { !it.isFainted }
-    if (firstAliveIdx < 0) {
-      triggerHealingShrine()
-      return
-    }
-    battleLaunchInFlight = true
-    viewModelScope.launch {
-      try {
-        val roster =
-          TrainerBattleManager.buildAdventureTrainerRoster(request) { id ->
-            val raw = repo.getSpecies(id) ?: return@buildAdventureTrainerRoster null
-            catalogRepo.hydrateMovesAndAbilities(raw, allowNetwork = false)
-          }
-        if (roster.isNotEmpty()) {
-          roster.forEach { repo.markPokedexSeenAndCaught(it.species.id, caught = false) }
-        } else {
-          repo.markPokedexSeenAndCaught(request.species.id, caught = false)
-        }
-        haptics.encounter()
-        sound.playEncounter()
-        sound.setBattleMode(true)
-        val intro =
-          when {
-            request.isLegendaryEncounter ->
-              "A Legendary ${request.species.displayName} descended to defend ${request.locationName}!"
-            request.isDungeonBoss ->
-              "${request.trainerName ?: "Dungeon Boss"} challenges you with ${roster.firstOrNull()?.species?.displayName ?: request.species.displayName}!"
-            else -> null
-          }
-        val baseState =
-          battleEngine.startBattle(
-            species = request.species,
-            level = request.level,
-            zoneName = request.locationName,
-            isTrainerBattle = request.isTrainerBattle,
-            trainerName = request.trainerName,
-            party = activeParty,
-            activePartyIndex = firstAliveIdx,
-            trainerRoster = roster,
-            weather = request.weather,
-            customIntroLog = intro,
-          )
-        _battleState.value =
-          baseState.copy(
-            adventureLocationId = request.locationId,
-            isDungeonBoss = request.isDungeonBoss,
-            isLegendaryEncounter = request.isLegendaryEncounter,
-          )
-      } finally {
-        battleLaunchInFlight = false
-      }
-    }
-  }
-
-  private fun startBattle(
-    species: PokemonSpecies,
-    level: Int,
-    zoneName: String,
-    isTrainerBattle: Boolean,
-    trainerName: String?,
-    activeIndex: Int,
-    classicBossZoneId: String? = null,
-    trainerRoster: List<com.example.domain.battle.TrainerBattleMember> = emptyList(),
-    customIntroLog: String? = null,
-  ) {
-    haptics.encounter()
-    sound.playEncounter()
-    sound.setBattleMode(true)
-    _battleState.value =
-      battleEngine.startBattle(
-        species = species,
-        level = level,
-        zoneName = zoneName,
-        isTrainerBattle = isTrainerBattle,
-        trainerName = trainerName,
-        party = party.value,
-        activePartyIndex = activeIndex,
-        trainerRoster = trainerRoster,
-        classicBossZoneId = classicBossZoneId,
-        customIntroLog = customIntroLog,
-      )
-  }
-
-  private suspend fun persistPartyChanges(before: List<OwnedPokemon>, after: List<OwnedPokemon>) {
-    val beforeByUid = before.associateBy { it.uid }
-    after.forEach { updated ->
-      val prev = beforeByUid[updated.uid]
-      if (prev == null ||
-        prev.currentHp != updated.currentHp ||
-        prev.statusCondition != updated.statusCondition ||
-        prev.moves != updated.moves
-      ) {
-        repo.updateOwnedPokemon(updated)
-      }
-    }
-  }
-
-  // --- Battle Controls ---
-  fun setBattleSubMenu(menu: BattleSubMenu) {
-    haptics.tap()
-    _battleState.value = _battleState.value?.copy(subMenu = menu)
-  }
-
-  fun useMove(moveIndex: Int) {
-    val initialBattle = _battleState.value ?: return
-    if (!initialBattle.isPlayerTurn || initialBattle.isAnimating || initialBattle.outcome != BattleOutcome.ONGOING) return
-
-    viewModelScope.launch {
-      battleTurnMutex.withLock {
-        val battle = _battleState.value ?: return@withLock
-        if (!battle.isPlayerTurn || battle.isAnimating || battle.outcome != BattleOutcome.ONGOING) return@withLock
-
-        val currentParty = party.value
-        val turn = battleEngine.executeTurn(battle, currentParty, BattleAction.UseMove(moveIndex))
-        if (!turn.turnAccepted) {
-          _battleState.value = turn.updatedBattle
-          return@withLock
-        }
-
-        if (turn.playerAttacked || turn.enemyAttacked) {
-          haptics.hit(turn.superEffectiveHit)
-          sound.playAttack(turn.superEffectiveHit)
-        }
-        persistPartyChanges(currentParty, turn.updatedParty)
-
-        if (turn.updatedBattle.outcome == BattleOutcome.VICTORY) {
-          val activeMon =
-            turn.updatedParty.getOrNull(turn.updatedBattle.activePartyIndex)
-              ?: turn.updatedParty.firstOrNull { !it.isFainted }
-              ?: currentParty.getOrNull(battle.activePartyIndex)
-              ?: return@withLock
-          handleBattleVictory(turn.updatedBattle, activeMon)
-        } else {
-          _battleState.value = turn.updatedBattle
-        }
-      }
-    }
-  }
-
-  private suspend fun handleBattleVictory(resolvedBattle: BattleState, activeMon: OwnedPokemon) {
-    val liveState = _battleState.value
-    if (liveState != null && liveState.outcome != BattleOutcome.ONGOING) return
-
-    val expGain =
-      if (resolvedBattle.enemyRoster.isNotEmpty()) {
-        resolvedBattle.enemyRoster
-          .sumOf { member ->
-            val baseExp = PlayablePokemonMapper.baseExp(member.species)
-            ((baseExp * member.level) / 4f).roundToInt().coerceAtLeast(18)
-          }
-          .coerceAtLeast(24)
-      } else {
-        val enemyBaseExp = PlayablePokemonMapper.baseExp(resolvedBattle.enemySpecies)
-        ((enemyBaseExp * resolvedBattle.enemyLevel) / 4f).roundToInt().coerceAtLeast(18)
-      }
-
-    val baseCoinsGain =
-      if (resolvedBattle.isTrainerBattle) {
-        val teamFactor = resolvedBattle.enemyRoster.size.coerceAtLeast(1)
-        resolvedBattle.enemyLevel * 28 + (teamFactor - 1) * 35
-      } else {
-        resolvedBattle.enemyLevel * 12
-      }
-
-    val expOutcome = repo.grantExpDetailed(activeMon.uid, expGain)
-    val afterExpMon = expOutcome.updatedPokemon
-    val evolvedTo = expOutcome.evolvedTo
-    val evolveAchievements = expOutcome.achievements
-
-    val classicBossZoneId = resolvedBattle.classicBossZoneId
-    val totalCoinsEarned: Int
-    val winAchievements: List<Achievement>
-    val progressionSummary: String
-
-    if (classicBossZoneId != null && resolvedBattle.adventureLocationId == null) {
-      val bossOutcome = repo.recordClassicBossVictory(classicBossZoneId, baseCoinsGain)
-      if (bossOutcome != null && bossOutcome.wasFirstTimeClear) {
-        totalCoinsEarned = baseCoinsGain + bossOutcome.bonusCoinsAwarded
-        winAchievements = bossOutcome.unlockedAchievements
-        val badgeText = bossOutcome.newlyAwardedBadgeName?.let { " Earned $it!" }.orEmpty()
-        val unlockText =
-          bossOutcome.newlyUnlockedRegionId?.let { nextId ->
-            " ${SeedCatalog.zoneById(nextId).name} unlocked!"
-          }.orEmpty()
-        progressionSummary = "$badgeText$unlockText"
-      } else {
-        totalCoinsEarned = 0
-        winAchievements = emptyList()
-        progressionSummary = " Boss already cleared (no duplicate badge awarded)."
-      }
-    } else {
-      totalCoinsEarned = baseCoinsGain
-      winAchievements = repo.recordBattleWin(baseCoinsGain, isBoss = false)
-      progressionSummary = ""
-    }
-
-    (evolveAchievements + winAchievements).forEach { onAchievementUnlocked(it) }
-
-    val levelMsg =
-      if (afterExpMon.level > activeMon.level) " ${afterExpMon.displayName} grew to Lv.${afterExpMon.level}!"
-      else ""
-    val learnedNote =
-      if (expOutcome.autoLearnedMoves.isNotEmpty()) {
-        " Learned ${expOutcome.autoLearnedMoves.joinToString { it.name }}!"
-      } else ""
-    val queueNote =
-      if (expOutcome.newlyQueuedMoves.isNotEmpty()) {
-        " Wants to learn ${expOutcome.newlyQueuedMoves.joinToString { it.name }}!"
-      } else ""
-
-    sound.playCaptureSuccess()
-    _battleState.value =
-      resolvedBattle.copy(
-        outcome = BattleOutcome.VICTORY,
-        isAnimating = false,
-        isPlayerTurn = false,
-        earnedExp = expGain,
-        earnedCoins = totalCoinsEarned,
-        battleLog =
-          "${resolvedBattle.battleLog} Gained $expGain EXP & $totalCoinsEarned PokéCoins!$levelMsg$learnedNote$queueNote$progressionSummary",
-      )
-
-    if (evolvedTo != null) {
-      haptics.evolve()
-      openModal(ActiveModal.Evolution(activeMon.displayName, evolvedTo))
-    } else if (expOutcome.branchingEvolutions.isNotEmpty()) {
-      openModal(
-        ActiveModal.EvolutionChoice(
-          pokemonUid = afterExpMon.uid,
-          pokemonName = afterExpMon.displayName,
-          options = expOutcome.branchingEvolutions,
-          consumedItemId = null,
-        )
-      )
-    }
-    triggerBackgroundCloudBackup()
-  }
-
-  fun throwBall(ballItemId: String) {
-    val initialBattle = _battleState.value ?: return
-    if (!initialBattle.isPlayerTurn || initialBattle.isAnimating || initialBattle.outcome != BattleOutcome.ONGOING) return
-    if (initialBattle.isTrainerBattle) {
-      _battleState.value = initialBattle.copy(battleLog = "You can't catch another Trainer's Pokémon!")
-      return
-    }
-    val item = inventory.value.firstOrNull { it.itemId == ballItemId } ?: return
-    if (item.quantity <= 0) return
-
-    viewModelScope.launch {
-      battleTurnMutex.withLock {
-        val battle = _battleState.value ?: return@withLock
-        if (!battle.isPlayerTurn || battle.isAnimating || battle.outcome != BattleOutcome.ONGOING) return@withLock
-        val consumed = repo.consumeItem(ballItemId, 1)
-        if (!consumed) return@withLock
-
-        val ballMultiplier =
-          when (ballItemId) {
-            "ultra_ball" -> 2.2f
-            "great_ball" -> 1.55f
-            else -> 1.0f
-          }
-
-        _battleState.value =
-          battle.copy(
-            subMenu = BattleSubMenu.MAIN,
-            isPlayerTurn = false,
-            isAnimating = true,
-            isThrowingBall = true,
-            captureBallShakes = 1,
-            battleLog = "Threw a ${item.name}!",
-          )
-
-        for (shake in 1..3) {
-          haptics.ballShake()
-          _battleState.value = _battleState.value?.copy(captureBallShakes = shake)
-          delay(280)
-        }
-
-        val currentParty = party.value
-        val result = battleEngine.executeCatchAttempt(battle, currentParty, ballMultiplier, item.name)
-        persistPartyChanges(currentParty, result.updatedParty)
-
-        if (result.caught) {
-          haptics.captureSuccess()
-          sound.playCaptureSuccess()
-          val (capturedMon, achievements) =
-            repo.addCapturedPokemon(
-              species = battle.enemySpecies,
-              level = battle.enemyLevel,
-              currentHp = battle.enemyCurrentHp,
-              biome = battle.zoneName,
-            )
-          achievements.forEach { onAchievementUnlocked(it) }
-          val storageNote =
-            if (capturedMon.isInParty) "Added to your active Party!" else "Sent to PC Storage Box!"
-          _battleState.value =
-            result.updatedBattle.copy(
-              battleLog = "${result.updatedBattle.battleLog} $storageNote",
-            )
-          triggerBackgroundCloudBackup()
-        } else {
-          if (result.updatedBattle.playerHitTrigger > battle.playerHitTrigger) {
-            haptics.hit(false)
-            sound.playAttack(false)
-          }
-          _battleState.value = result.updatedBattle
-        }
-      }
-    }
-  }
-
-  fun usePotionInBattle(potionItemId: String) {
-    val initialBattle = _battleState.value ?: return
-    if (!initialBattle.isPlayerTurn || initialBattle.isAnimating || initialBattle.outcome != BattleOutcome.ONGOING) return
-    val initialMon = party.value.getOrNull(initialBattle.activePartyIndex) ?: return
-    val potion = inventory.value.firstOrNull { it.itemId == potionItemId } ?: return
-    if (potion.quantity <= 0) return
-    if (initialMon.currentHp >= initialMon.maxHp) {
-      _battleState.value = initialBattle.copy(battleLog = "${initialMon.displayName} is already at full HP!")
-      return
-    }
-
-    viewModelScope.launch {
-      battleTurnMutex.withLock {
-        val battle = _battleState.value ?: return@withLock
-        if (!battle.isPlayerTurn || battle.isAnimating || battle.outcome != BattleOutcome.ONGOING) return@withLock
-        if (!repo.consumeItem(potionItemId, 1)) return@withLock
-
-        val currentParty = party.value
-        val turn = battleEngine.executePotionTurn(battle, currentParty, potion.name, potion.power)
-        sound.playHeal()
-        haptics.tap()
-        persistPartyChanges(currentParty, turn.updatedParty)
-        if (turn.enemyAttacked) {
-          haptics.hit(false)
-          sound.playAttack(false)
-        }
-        _battleState.value = turn.updatedBattle
-      }
-    }
-  }
-
-  fun switchBattlePokemon(partyIndex: Int) {
-    val initialBattle = _battleState.value ?: return
-    if (!initialBattle.isPlayerTurn || initialBattle.isAnimating || initialBattle.outcome != BattleOutcome.ONGOING) return
-    val target = party.value.getOrNull(partyIndex) ?: return
-    if (target.isFainted || partyIndex == initialBattle.activePartyIndex) return
-
-    haptics.tap()
-    viewModelScope.launch {
-      battleTurnMutex.withLock {
-        val battle = _battleState.value ?: return@withLock
-        if (!battle.isPlayerTurn || battle.isAnimating || battle.outcome != BattleOutcome.ONGOING) return@withLock
-        val currentParty = party.value
-        val turn = battleEngine.executeTurn(battle, currentParty, BattleAction.SwitchPokemon(partyIndex))
-        persistPartyChanges(currentParty, turn.updatedParty)
-        if (turn.enemyAttacked) {
-          haptics.hit(false)
-          sound.playAttack(false)
-        }
-        _battleState.value = turn.updatedBattle
-      }
-    }
-  }
-
-  fun attemptRunBattle() {
-    val initialBattle = _battleState.value ?: return
-    if (initialBattle.outcome != BattleOutcome.ONGOING) {
-      closeBattle()
-      return
-    }
-    if (!initialBattle.isPlayerTurn || initialBattle.isAnimating) return
-
-    viewModelScope.launch {
-      battleTurnMutex.withLock {
-        val battle = _battleState.value ?: return@withLock
-        if (battle.outcome != BattleOutcome.ONGOING) {
-          closeBattle()
-          return@withLock
-        }
-        val currentParty = party.value
-        val escapeRes = battleEngine.attemptEscape(battle, currentParty)
-        persistPartyChanges(currentParty, escapeRes.updatedParty)
-        haptics.tap()
-        _battleState.value = escapeRes.updatedBattle
-        if (escapeRes.escaped) {
-          delay(450)
-          closeBattle()
-        }
-      }
-    }
-  }
-
-  fun closeBattle() {
-    val closing = _battleState.value ?: return
-    val wasDefeat = closing.outcome == BattleOutcome.DEFEAT
-    _battleState.value = null
-    sound.setBattleMode(false)
-    if (wasDefeat) {
-      viewModelScope.launch {
-        repo.healParty()
-        showBanner("Restored your party safely at the Healing Shrine.")
-      }
-    }
-    val advLocId = closing.adventureLocationId
-    if (advLocId != null && closing.outcome != BattleOutcome.ONGOING) {
-      _adventureBattleCompleted.tryEmit(
-        BattleCompletionEvent(
-          outcome = closing.outcome,
-          speciesId = closing.enemySpecies.id,
-          isDungeonBoss = closing.isDungeonBoss,
-          isLegendaryEncounter = closing.isLegendaryEncounter,
-          adventureLocationId = advLocId,
-        )
-      )
-    }
-  }
-
-  // --- Party & Inventory ---
   fun setPartyLead(uid: Long) {
     haptics.tap()
     viewModelScope.launch {
@@ -1405,120 +801,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  fun useItemOnPokemon(itemId: String, pokemonUid: Long) {
-    viewModelScope.launch {
-      itemActionMutex.withLock {
-        val item = inventory.value.firstOrNull { it.itemId == itemId } ?: return@withLock
-        val mon = allOwned.value.firstOrNull { it.uid == pokemonUid } ?: return@withLock
-        if (item.quantity <= 0) return@withLock
+  fun requestTransferPokemon(uid: Long) = inventoryCoordinator.requestTransferPokemon(uid)
+  fun selectTransferRecipient(recipientUid: Long) = inventoryCoordinator.selectTransferRecipient(recipientUid)
+  fun confirmTransferPokemon() = inventoryCoordinator.confirmTransferPokemon()
+  fun dismissTransferModal() = inventoryCoordinator.dismissTransferModal()
+  fun useItemOnPokemon(itemId: String, pokemonUid: Long) = inventoryCoordinator.useItemOnPokemon(itemId, pokemonUid)
+  fun buyItem(itemId: String, quantity: Int = 1) = inventoryCoordinator.buyItem(itemId, quantity)
 
-        when (item.category) {
-          ItemCategory.POTION -> {
-            when (val heal = repo.healPokemonWithPotion(itemId, pokemonUid)) {
-              is com.example.data.repository.PotionHealResult.Healed -> {
-                sound.playHeal()
-                haptics.tap()
-                showBanner("Healed ${heal.pokemonName}!")
-              }
-              is com.example.data.repository.PotionHealResult.AlreadyFull -> {
-                showBanner("${heal.pokemonName} already has full HP.")
-              }
-              com.example.data.repository.PotionHealResult.Unavailable -> Unit
-            }
-          }
-        ItemCategory.STONE -> {
-          if (itemId == "rare_candy") {
-            if (repo.consumeItem(itemId, 1)) {
-              val neededExp = (mon.expForNextLevel - mon.exp).coerceAtLeast(10)
-              val expOutcome = repo.grantExpDetailed(mon.uid, neededExp)
-              expOutcome.achievements.forEach { onAchievementUnlocked(it) }
-              sound.playCaptureSuccess()
-              haptics.captureSuccess()
-              val learnedSuffix =
-                if (expOutcome.autoLearnedMoves.isNotEmpty()) {
-                  " Learned ${expOutcome.autoLearnedMoves.joinToString { it.name }}!"
-                } else ""
-              when {
-                expOutcome.evolvedTo != null -> {
-                  haptics.evolve()
-                  openModal(ActiveModal.Evolution(mon.displayName, expOutcome.evolvedTo))
-                }
-                expOutcome.branchingEvolutions.isNotEmpty() -> {
-                  openModal(
-                    ActiveModal.EvolutionChoice(
-                      pokemonUid = expOutcome.updatedPokemon.uid,
-                      pokemonName = expOutcome.updatedPokemon.displayName,
-                      options = expOutcome.branchingEvolutions,
-                      consumedItemId = null,
-                    )
-                  )
-                }
-                else -> {
-                  showBanner("${expOutcome.updatedPokemon.displayName} leveled up to Lv.${expOutcome.updatedPokemon.level}!$learnedSuffix")
-                }
-              }
-              triggerBackgroundCloudBackup()
-            }
-          } else {
-            when (val evoResult = repo.useEvolutionItemOnPokemon(itemId, mon.uid)) {
-              is EvolutionItemUseResult.Evolved -> {
-                evoResult.achievements.forEach { onAchievementUnlocked(it) }
-                haptics.evolve()
-                sound.playCaptureSuccess()
-                openModal(ActiveModal.Evolution(mon.displayName, evoResult.targetSpecies))
-                triggerBackgroundCloudBackup()
-              }
-              is EvolutionItemUseResult.NeedsBranchChoice -> {
-                openModal(
-                  ActiveModal.EvolutionChoice(
-                    pokemonUid = mon.uid,
-                    pokemonName = mon.displayName,
-                    options = evoResult.options,
-                    consumedItemId = itemId,
-                  )
-                )
-              }
-              is EvolutionItemUseResult.Rejected -> {
-                showBanner(evoResult.message)
-              }
-            }
-          }
-        }
-          ItemCategory.BALL -> {
-            showBanner("Poké Balls can only be thrown during wild Pokémon battles!")
-          }
-        }
-      }
-    }
-  }
-
-  fun buyItem(itemId: String, quantity: Int = 1) {
-    val count = quantity.coerceAtLeast(1)
-    viewModelScope.launch {
-      if (repo.buyItem(itemId, count)) {
-        haptics.tap()
-        sound.playHeal()
-        triggerBackgroundCloudBackup()
-        showBanner(if (count > 1) "Purchased ${count}x item!" else "Purchased item!")
-      } else {
-        showBanner("Not enough PokéCoins!")
-      }
-    }
-  }
-
-  // --- Preferences ---
   fun setBgmEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setBgmEnabled(enabled) }
-
   fun setSfxEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setSfxEnabled(enabled) }
-
   fun setAudioVolume(volume: Float) = viewModelScope.launch { prefs.setAudioVolume(volume) }
-
   fun setHapticsEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setHapticsEnabled(enabled) }
-
   fun setNotificationsEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setNotificationsEnabled(enabled) }
-
   fun setImmersiveMode(enabled: Boolean) = viewModelScope.launch { prefs.setImmersiveMode(enabled) }
-
   fun setDarkTheme(enabled: Boolean) = viewModelScope.launch { prefs.setDarkTheme(enabled) }
 
   fun saveGameManually() {
@@ -1551,7 +846,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     )
   }
 
-  /** Handles Android hardware/gesture back navigation deterministically. */
   fun handleBackPress(): Boolean {
     if (_activeModal.value != null) {
       dismissModal()

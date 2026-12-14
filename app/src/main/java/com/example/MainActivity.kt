@@ -55,6 +55,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.example.data.firebase.PvpBattleRepository
 import com.example.domain.model.AuthSessionState
 import com.example.feature.auth.AuthRestoringScreen
 import com.example.feature.auth.AuthUiState
@@ -64,6 +65,7 @@ import com.example.feature.profile.DeleteAccountConfirmationDialog
 import com.example.feature.profile.LogoutConfirmationDialog
 import com.example.feature.profile.SignOutBackupFailedDialog
 import com.example.feature.profile.SyncConflictDialog
+import com.example.ui.components.PokemonTransferFlowDialog
 import com.example.ui.screens.AdventureExploreView
 import com.example.ui.screens.AdventureModalsHost
 import com.example.ui.screens.AdventureQuestLogScreen
@@ -74,6 +76,7 @@ import com.example.ui.screens.GameModalsHost
 import com.example.ui.screens.HouseInteriorScreen
 import com.example.ui.screens.PartyScreen
 import com.example.ui.screens.PokedexScreen
+import com.example.ui.screens.PvpBattleScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StarterSelectionScreen
@@ -91,6 +94,7 @@ import com.example.ui.viewmodel.AdventureViewModel
 import com.example.ui.viewmodel.AppStage
 import com.example.ui.viewmodel.GameTab
 import com.example.ui.viewmodel.GameViewModel
+import com.example.ui.viewmodel.PvpBattleViewModel
 import com.example.ui.viewmodel.SyncUiState
 import com.example.ui.viewmodel.WorldExplorationMode
 
@@ -232,6 +236,7 @@ fun PokeRealmRoot(
   val pagedPokedex = viewModel.pagedPokedex.collectAsLazyPagingItems()
   val battleState by viewModel.battleState.collectAsStateWithLifecycle()
   val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
+  val transferUiState by viewModel.transferUiState.collectAsStateWithLifecycle()
   val activeSubPage by viewModel.activeSubPage.collectAsStateWithLifecycle()
   val houseInterior by viewModel.houseInterior.collectAsStateWithLifecycle()
   val selectedPokedexSpecies by viewModel.selectedPokedexSpecies.collectAsStateWithLifecycle()
@@ -266,6 +271,18 @@ fun PokeRealmRoot(
   }
 
   var showLogoutConfirm by remember { mutableStateOf(false) }
+  var showPvpBattle by remember { mutableStateOf(false) }
+  val pvpViewModel =
+    remember(context.applicationContext) {
+      PvpBattleViewModel(PvpBattleRepository(context.applicationContext))
+    }
+  val pvpUiState by pvpViewModel.uiState.collectAsStateWithLifecycle()
+  val authenticatedUid = (sessionState as? AuthSessionState.Authenticated)?.user?.uid
+  LaunchedEffect(authenticatedUid) {
+    if (authenticatedUid == null) {
+      pvpViewModel.leaveRoomLocally()
+    }
+  }
   var showDeleteAccountConfirm by remember { mutableStateOf(false) }
 
   val snackbarHostState = remember { SnackbarHostState() }
@@ -504,11 +521,17 @@ fun PokeRealmRoot(
                       when (tab) {
                         GameTab.WORLD ->
                           Column(modifier = Modifier.fillMaxSize()) {
-                            WorldModeSwitcherBar(
-                              selectedMode = worldMode,
-                              onSelectMode = adventureViewModel::setWorldMode,
-                              modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
+                            if (!(worldMode == WorldExplorationMode.ADVENTURE && advSubScreen == AdventureSubScreen.EXPLORE && settings.immersiveMode)) {
+                              WorldModeSwitcherBar(
+                                selectedMode = worldMode,
+                                onSelectMode = adventureViewModel::setWorldMode,
+                                modifier =
+                                  Modifier.padding(
+                                    horizontal = 6.dp,
+                                    vertical = 3.dp,
+                                  ),
+                              )
+                            }
                             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                               when (worldMode) {
                                 WorldExplorationMode.CLASSIC -> {
@@ -531,6 +554,8 @@ fun PokeRealmRoot(
                                     onOpenSettings = viewModel::openSettings,
                                     onToggleImmersive = { viewModel.setImmersiveMode(!settings.immersiveMode) },
                                     onChallengeBoss = viewModel::startBossBattle,
+                                    onOpenBag = { viewModel.selectTab(GameTab.BAG) },
+                                    onOpenPvpBattle = { showPvpBattle = true },
                                   )
                                 }
 
@@ -597,6 +622,8 @@ fun PokeRealmRoot(
                                         onOpenMart = viewModel::openStore,
                                         onOpenSettings = viewModel::openSettings,
                                         onToggleImmersive = { viewModel.setImmersiveMode(!settings.immersiveMode) },
+                                        onOpenBag = { viewModel.selectTab(GameTab.BAG) },
+                                        onOpenPvpBattle = { showPvpBattle = true },
                                       )
                                     }
 
@@ -646,6 +673,7 @@ fun PokeRealmRoot(
                             onToggleParty = viewModel::togglePartyMembership,
                             onUseItemOnPokemon = viewModel::useItemOnPokemon,
                             onTriggerEvolution = viewModel::triggerManualEvolution,
+                            onTransferPokemon = viewModel::requestTransferPokemon,
                           )
 
                         GameTab.POKEDEX ->
@@ -691,6 +719,7 @@ fun PokeRealmRoot(
                             onLinkGoogle = { authViewModel.signInWithGoogle(context) },
                             onRequestLogout = { showLogoutConfirm = true },
                             onRequestDeleteAccount = { showDeleteAccountConfirm = true },
+                            onOpenPvpBattle = { showPvpBattle = true },
                           )
                       }
                     }
@@ -729,7 +758,17 @@ fun PokeRealmRoot(
       onClaimQuest = adventureViewModel::claimQuestReward,
       onSolvePuzzle = adventureViewModel::confirmSolvePuzzle,
       onChallengeLegendary = adventureViewModel::confirmChallengeLegendary,
+      onChallengeNpcTrainer = adventureViewModel::challengeNpcTrainer,
     )
+
+    transferUiState?.let { state ->
+      PokemonTransferFlowDialog(
+        state = state,
+        onSelectRecipient = viewModel::selectTransferRecipient,
+        onConfirmTransfer = viewModel::confirmTransferPokemon,
+        onDismiss = viewModel::dismissTransferModal,
+      )
+    }
 
     if (showLogoutConfirm) {
       LogoutConfirmationDialog(
@@ -749,6 +788,32 @@ fun PokeRealmRoot(
           authViewModel.deleteAccount(context)
         },
         onDismiss = { showDeleteAccountConfirm = false },
+      )
+    }
+
+    if (showPvpBattle) {
+      val currentTrainerName = trainerProfile?.name?.takeIf { it.isNotBlank() } ?: "Trainer"
+      PvpBattleScreen(
+        uiState = pvpUiState,
+        currentUid = authenticatedUid,
+        isAuthBusy = authUiState.isBusy,
+        trainerName = currentTrainerName,
+        party = party,
+        onSignInWithGoogle = { authViewModel.signInWithGoogle(context) },
+        onJoinCodeChanged = pvpViewModel::onJoinCodeChanged,
+        onCreateRoom = { pvpViewModel.createRoom(currentTrainerName, party) },
+        onJoinRoom = { pvpViewModel.joinRoom(currentTrainerName, party) },
+        onSubmitMove = pvpViewModel::submitMove,
+        onSubmitSwitch = pvpViewModel::submitSwitch,
+        onCancelWaitingRoom = pvpViewModel::cancelWaitingRoom,
+        onForfeitBattle = pvpViewModel::forfeitBattle,
+        onLeaveRoomToLobby = pvpViewModel::leaveRoomLocally,
+        onClearError = pvpViewModel::clearError,
+        restoreImmersiveOnExit = settings.immersiveMode,
+        onClose = {
+          pvpViewModel.leaveRoomLocally()
+          showPvpBattle = false
+        },
       )
     }
   }

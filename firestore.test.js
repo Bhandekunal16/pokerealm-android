@@ -404,3 +404,170 @@ test('Schema bounds, @DocumentId key rejection, future timestamps, and unknown p
       .set({ foo: 'bar' })
   );
 });
+
+const CHARLIE_UID = 'charlie_intruder_789';
+
+function validPvpRoom(hostUid = ALICE_UID, ts = validTimestamp(-5000)) {
+  return {
+    hostUid,
+    hostName: 'Ashwin',
+    guestUid: '',
+    guestName: '',
+    memberUids: [hostUid],
+    status: 'WAITING',
+    turnNumber: 1,
+    hostTeamJson: '[{"speciesId":25,"name":"Pikachu","level":15,"currentHp":42,"maxHp":42}]',
+    guestTeamJson: '',
+    hostActiveIndex: 0,
+    guestActiveIndex: 0,
+    hostAction: '',
+    guestAction: '',
+    hostNeedsSwitch: false,
+    guestNeedsSwitch: false,
+    winnerUid: '',
+    battleLog: 'Waiting for opponent to join...',
+    lastTurnSummaryJson: '',
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+test('6. PvP battles: unauthenticated access and collection listing are denied', async () => {
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const roomRef = aliceDb.collection('pvpBattles').doc('PKR29X');
+
+  // Signed-in collision/lookup check on non-existent room must succeed (exists === false)
+  const missingSnap = await assertSucceeds(roomRef.get());
+  assert.equal(missingSnap.exists, false);
+  // Unauthenticated lookup on non-existent room is still denied
+  await assertFails(anonDb.collection('pvpBattles').doc('PKR29X').get());
+
+  await assertSucceeds(roomRef.set(validPvpRoom(ALICE_UID)));
+  await assertFails(anonDb.collection('pvpBattles').doc('PKR29X').get());
+  await assertFails(anonDb.collection('pvpBattles').doc('PKR29X').set(validPvpRoom(ALICE_UID)));
+  await assertFails(aliceDb.collection('pvpBattles').get());
+  // Invalid room code formats denied
+  await assertFails(aliceDb.collection('pvpBattles').doc('abc123').set(validPvpRoom(ALICE_UID)));
+  await assertFails(aliceDb.collection('pvpBattles').doc('SHORT').set(validPvpRoom(ALICE_UID)));
+  await assertFails(aliceDb.collection('pvpBattles').doc('PKR01X').set(validPvpRoom(ALICE_UID)));
+});
+
+test('7. PvP battles: host create, guest join, non-member privacy, and anti-cheat restrictions', async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const code = 'K7M4NP';
+  const createdTs = validTimestamp(-8000);
+  const joinTs = validTimestamp(-5000);
+
+  // Host creates WAITING room
+  await assertSucceeds(
+    aliceDb.collection('pvpBattles').doc(code).set(validPvpRoom(ALICE_UID, createdTs))
+  );
+
+  // Another signed-in user can read WAITING room to join
+  await assertSucceeds(bobDb.collection('pvpBattles').doc(code).get());
+  await assertSucceeds(charlieDb.collection('pvpBattles').doc(code).get());
+
+  // Host cannot join own room as guest
+  await assertFails(
+    aliceDb.collection('pvpBattles').doc(code).update({
+      guestUid: ALICE_UID,
+      guestName: 'Ashwin',
+      memberUids: [ALICE_UID, ALICE_UID],
+      status: 'ACTIVE',
+      guestTeamJson: '[{"speciesId":4,"name":"Charmander"}]',
+      guestActiveIndex: 0,
+      battleLog: 'Self join',
+      updatedAt: joinTs,
+    })
+  );
+
+  // Guest joins atomically (WAITING -> ACTIVE)
+  await assertSucceeds(
+    bobDb.collection('pvpBattles').doc(code).update({
+      guestUid: BOB_UID,
+      guestName: 'Misty',
+      memberUids: [ALICE_UID, BOB_UID],
+      status: 'ACTIVE',
+      guestTeamJson: '[{"speciesId":7,"name":"Squirtle","level":15,"currentHp":44,"maxHp":44}]',
+      guestActiveIndex: 0,
+      battleLog: 'Misty joined the battle!',
+      updatedAt: joinTs,
+    })
+  );
+
+  // Once ACTIVE, non-member Charlie is denied get()
+  await assertFails(charlieDb.collection('pvpBattles').doc(code).get());
+
+  // Guest can submit own guestAction
+  await assertSucceeds(
+    bobDb.collection('pvpBattles').doc(code).update({
+      guestAction: 'MOVE:0',
+      updatedAt: validTimestamp(-4000),
+    })
+  );
+
+  // Guest CANNOT overwrite host team, hostAction, or spoof winnerUid as self
+  await assertFails(
+    bobDb.collection('pvpBattles').doc(code).update({
+      hostTeamJson: '[{"speciesId":25,"currentHp":0}]',
+      updatedAt: validTimestamp(-3500),
+    })
+  );
+  await assertFails(
+    bobDb.collection('pvpBattles').doc(code).update({
+      hostAction: 'SWITCH:1',
+      updatedAt: validTimestamp(-3500),
+    })
+  );
+  await assertFails(
+    bobDb.collection('pvpBattles').doc(code).update({
+      status: 'FINISHED',
+      winnerUid: BOB_UID,
+      battleLog: 'Hacked win!',
+      updatedAt: validTimestamp(-3500),
+    })
+  );
+
+  // Host resolves turn 1 -> turn 2
+  await assertSucceeds(
+    aliceDb.collection('pvpBattles').doc(code).update({
+      turnNumber: 2,
+      hostAction: '',
+      guestAction: '',
+      hostTeamJson: '[{"speciesId":25,"name":"Pikachu","level":15,"currentHp":30,"maxHp":42}]',
+      guestTeamJson: '[{"speciesId":7,"name":"Squirtle","level":15,"currentHp":24,"maxHp":44}]',
+      guestNeedsSwitch: true,
+      battleLog: 'Pikachu used Thunderbolt!',
+      lastTurnSummaryJson: '{"turn":1,"damageToGuest":20,"damageToHost":12}',
+      updatedAt: validTimestamp(-3000),
+    })
+  );
+
+  // Guest completes forced switch
+  await assertSucceeds(
+    bobDb.collection('pvpBattles').doc(code).update({
+      guestActiveIndex: 1,
+      guestNeedsSwitch: false,
+      battleLog: 'Misty sent out Staryu!',
+      updatedAt: validTimestamp(-2000),
+    })
+  );
+
+  // Guest can forfeit (winnerUid MUST be hostUid)
+  await assertSucceeds(
+    bobDb.collection('pvpBattles').doc(code).update({
+      status: 'FINISHED',
+      winnerUid: ALICE_UID,
+      battleLog: 'Misty forfeited the match.',
+      updatedAt: validTimestamp(-1000),
+    })
+  );
+
+  // Non-host cannot delete; host can delete FINISHED room
+  await assertFails(bobDb.collection('pvpBattles').doc(code).delete());
+  await assertSucceeds(aliceDb.collection('pvpBattles').doc(code).delete());
+});
+

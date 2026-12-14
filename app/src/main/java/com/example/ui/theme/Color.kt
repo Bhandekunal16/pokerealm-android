@@ -27,6 +27,26 @@ val HpGreen = Color(0xFF22C55E)
 val HpAmber = Color(0xFFF59E0B)
 val HpRed = Color(0xFFEF4444)
 val ExpCyan = Color(0xFF38BDF8)
+val PoisonPurple = Color(0xFFA855F7)
+val PoisonBadgePurple = Color(0xFF9333EA)
+val SleepStatusGray = Color(0xFF64748B)
+val FaintedDotGray = Color(0xFF475569)
+
+// Overworld & Battle Atmospheric Tokens
+val DeepNavyBg = Color(0xFF070C18)
+val VignetteNavy = Color(0xFF060B17)
+val OverworldGlassSurface = Color(0xFF0E162B)
+val OverworldControlSurface = Color(0xFF0F172A)
+val PvpArenaBgTop = Color(0xFF0E1B31)
+val PvpArenaBgMid = Color(0xFF172D4B)
+val PvpArenaBgBottom = Color(0xFF111827)
+val PvpStageSkyTop = Color(0xFF1F3C66)
+val PvpStageSkyHorizon = Color(0xFF2B5B78)
+val PvpStageTurfTop = Color(0xFF2D5A3D)
+val PvpStageTurfBottom = Color(0xFF1F402B)
+val PvpPlateBg = Color(0xEE111827)
+val SoftLightText = Color(0xFFF1F5F9)
+val SlateLabelText = Color(0xFFCBD5E1)
 
 fun pokemonTypeColor(type: String): Color =
   when (type.lowercase()) {

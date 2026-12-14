@@ -400,4 +400,24 @@ data class PokedexEntryEntity(
   val caught: Boolean,
   val firstSeenAt: Long = System.currentTimeMillis(),
   val caughtAt: Long? = null,
-)
+) {
+  fun toDomain(): com.example.domain.model.PokedexEntry =
+    com.example.domain.model.PokedexEntry(
+      speciesId = speciesId,
+      seen = seen,
+      caught = caught,
+      firstSeenAt = firstSeenAt,
+      caughtAt = caughtAt,
+    )
+
+  companion object {
+    fun fromDomain(entry: com.example.domain.model.PokedexEntry): PokedexEntryEntity =
+      PokedexEntryEntity(
+        speciesId = entry.speciesId,
+        seen = entry.seen,
+        caught = entry.caught,
+        firstSeenAt = entry.firstSeenAt,
+        caughtAt = entry.caughtAt,
+      )
+  }
+}

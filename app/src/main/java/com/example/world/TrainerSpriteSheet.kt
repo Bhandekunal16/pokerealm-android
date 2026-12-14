@@ -56,6 +56,52 @@ object TrainerSpriteSheet {
     )
   }
 
+  val villagerEmeraldSheet: ImageBitmap by lazy {
+    buildCharacterSheet(
+      hatMain = Color(0xFF15803D),
+      hatTrim = Color(0xFFFEF08A),
+      jacketMain = Color(0xFF16A34A),
+      jacketAccent = Color(0xFFECFCCB),
+      pants = Color(0xFF78350F),
+      shoes = Color(0xFF292524),
+      hair = Color(0xFF451A03),
+      skin = Color(0xFFFAD2B4),
+    )
+  }
+
+  val explorerAmberSheet: ImageBitmap by lazy {
+    buildCharacterSheet(
+      hatMain = Color(0xFFB45309),
+      hatTrim = Color(0xFFFEF3C7),
+      jacketMain = Color(0xFFD97706),
+      jacketAccent = Color(0xFFFFFBEB),
+      pants = Color(0xFF3F6212),
+      shoes = Color(0xFF1C1917),
+      hair = Color(0xFF292524),
+      skin = Color(0xFFE7B894),
+    )
+  }
+
+  val scholarTealSheet: ImageBitmap by lazy {
+    buildCharacterSheet(
+      hatMain = Color(0xFF0F766E),
+      hatTrim = Color(0xFFCCFBF1),
+      jacketMain = Color(0xFF0284C7),
+      jacketAccent = Color(0xFFE0F2FE),
+      pants = Color(0xFF1E293B),
+      shoes = Color(0xFF0F172A),
+      hair = Color(0xFF334155),
+      skin = Color(0xFFFDE0C8),
+    )
+  }
+
+  fun npcSheetForId(id: String): ImageBitmap =
+    when (kotlin.math.abs(id.hashCode()) % 3) {
+      0 -> villagerEmeraldSheet
+      1 -> explorerAmberSheet
+      else -> scholarTealSheet
+    }
+
   fun drawCharacterFrame(
     drawScope: DrawScope,
     sheet: ImageBitmap,

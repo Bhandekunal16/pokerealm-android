@@ -54,11 +54,11 @@ This document provides ready-to-paste metadata, copy, asset specifications, and 
 
 ### Key Features
 - **Dual Exploration Modes:**
-  - **Open Adventure Mode:** Explore 11 interconnected locations across 10 biomes—including multi-stage dungeons, ancient ruins, abandoned labs, hidden villages, and legendary shrines—with 4 environmental puzzle types, quests, and 4-tier 3D treasure chests.
+  - **Open Adventure Mode:** Explore 11 interconnected 2.5D pixel-art locations across 10 biomes—including organic forest paths, multi-stage dungeons, ancient ruins, abandoned labs, hidden villages, and legendary shrines—using floating virtual joystick & contextual overlay HUD controls, 4 environmental puzzle types, quests, and 4-tier 3D treasure chests.
   - **Classic Story Mode:** Progress through 4 region-gated biomes (*Verdant Meadow*, *Sapphire Coast*, *Mystic Ruins*, and *Ember Ridge*), defeat ordered bosses, and earn regional badges.
 - **Real-World Clock & Dynamic Weather:** The overworld clock matches your device's local date, time, and timezone (`Morning`, `Day`, `Evening`, `Night`), affecting wild encounters and dynamic NPC schedules (with quest-ready soft-lock protection). Independent weather shifts bring atmospheric effects and battle interactions.
-- **Full Turn-Based Battle Engine:** 18×18 type effectiveness, physical/special split, accuracy & PP management, speed/priority turn order, critical hits, status conditions, functional abilities, multi-creature trainer rosters, and capture mechanics.
-- **Progression & Evolution:** Starter selection (with reset protection), 6-stat leveling, level-based move learning with 4-move replacement prompts, level/item/friendship/branching evolutions, and a Poké Mart store.
+- **Enhanced 1v1 Turn-Based Battle System:** Classic RPG battle screen with animated sprites, angled status plates, and damage popups. Includes 18×18 type effectiveness, physical/special split, accuracy & PP management with Struggle fallback, speed/priority turn order, critical hits, status conditions, healing/drain/recoil/stat-stage effects, functional abilities, difficulty-based AI, Full Heal & Revive battle items, forced switch prompts, multi-creature trainer rosters, and capture mechanics.
+- **Progression, Evolution & Pokémon Transfer:** Starter selection (with reset protection), 6-stat leveling, level-based move learning with 4-move replacement prompts, level/item/friendship/branching evolutions, a Poké Mart store, and a Pokémon Transfer system that grants duplicate-species XP rewards across your Party and PC Storage.
 - **Offline-First Pokédex & Saves:** Cache-first Room database with Paging 3 catalog browsing, search, and type filtering. Play immediately in **Guest Mode** offline, or link a **Google Account** for version-checked Cloud Firestore save sync across devices.
 - **Native Android Polish:** Synthesized chiptune BGM/SFX, tactile haptics, light/dark themes, edge-to-edge UI, and adaptive phone/tablet layouts.
 
@@ -81,6 +81,7 @@ This document provides ready-to-paste metadata, copy, asset specifications, and 
 - **Package ID:** `com.aistudio.pokerealm.vnxkpq`
 
 ### Known Limitations
+- Battles are currently single-player only (wild Pokémon, Zone Bosses, and Dungeon Bosses); online/local PvP between two players is not included in 1.0.0.
 - Manual time-skipping is intentionally not included; time-based spawns and NPC availability follow your device's local clock (quest-ready NPCs remain accessible).
 - First-time full Pokédex sprite and metadata enrichment requires an active internet connection (cached locally afterward).
 - Uninstalling removes local Guest saves unless synced to a linked Google account.

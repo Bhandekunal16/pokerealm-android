@@ -263,6 +263,61 @@
         "syncVersion",
         "updatedAt"
       ]
+    },
+    "PvpBattleRoom": {
+      "title": "PvpBattleRoom",
+      "description": "Real-time 2-device 1v1 PvP battle room keyed by a 6-character uppercase room code.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "guestUid": { "type": "string" },
+        "guestName": { "type": "string" },
+        "memberUids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "ACTIVE", "FINISHED", "CANCELLED"]
+        },
+        "turnNumber": { "type": "integer" },
+        "hostTeamJson": { "type": "string" },
+        "guestTeamJson": { "type": "string" },
+        "hostActiveIndex": { "type": "integer" },
+        "guestActiveIndex": { "type": "integer" },
+        "hostAction": { "type": "string" },
+        "guestAction": { "type": "string" },
+        "hostNeedsSwitch": { "type": "boolean" },
+        "guestNeedsSwitch": { "type": "boolean" },
+        "winnerUid": { "type": "string" },
+        "battleLog": { "type": "string" },
+        "lastTurnSummaryJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostUid",
+        "hostName",
+        "guestUid",
+        "guestName",
+        "memberUids",
+        "status",
+        "turnNumber",
+        "hostTeamJson",
+        "guestTeamJson",
+        "hostActiveIndex",
+        "guestActiveIndex",
+        "hostAction",
+        "guestAction",
+        "hostNeedsSwitch",
+        "guestNeedsSwitch",
+        "winnerUid",
+        "battleLog",
+        "lastTurnSummaryJson",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -307,6 +362,12 @@
         "$ref": "#/entities/AdventureProgress"
       },
       "description": "Cloud open-world Adventure Mode progress and quest log."
+    },
+    "/pvpBattles/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/PvpBattleRoom"
+      },
+      "description": "Real-time 2-device 1v1 PvP Pokémon battle room shared strictly between host and guest."
     }
   }
 }

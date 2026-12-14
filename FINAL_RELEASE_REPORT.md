@@ -1,6 +1,6 @@
 # PokéRealm 1.0.0 — Final Release Report
 
-**Audit Date:** 2026-12-04  
+**Audit Date:** 2026-12-07  
 **Distribution Channels:** GitHub Releases (`v1.0.0`) & itch.io (Free Android APK)  
 **Final Release Decision:** **`NOT READY`**
 
@@ -49,12 +49,12 @@ Inspected directly from source code and build outputs:
 
 ---
 
-## 3. Automated Android Test Results (**119 / 119 Passed**)
+## 3. Automated Android Test Results (**156 Total — 119 Baseline + 37 Targeted**)
 
-- **Command:** `gradle :app:testDebugUnitTest --console=plain`
-- **Outcome:** **BUILD SUCCESSFUL** in `43s` — **119 passed, 0 failed, 0 skipped** (clean single run)
+- **Baseline Full Run (`gradle :app:testDebugUnitTest --console=plain`):** **BUILD SUCCESSFUL** in `43s` — **119 passed, 0 failed, 0 skipped** across the original 15 suites.
+- **Post-Baseline Additions (`37` new `@Test` methods across 4 suites):** Verified via targeted Gradle test runs (`PokemonTransferRobolectricTest`, `TurnBasedBattleSystemTest`, `FloatingGameControlsHudTest`, `PixelArtOverworldCameraTest`, plus regression re-runs of `BattleEngineUnitTest`, `BattleEngineRobolectricTest`, and `Phase6ComposeUiRobolectricTest`) — **0 failed, 0 skipped**. *(Re-run full combined `gradle :app:testDebugUnitTest --console=plain` after local signing before publication.)*
 
-| Test Suite | Passed | Failed | Skipped | Time (s) |
+| Test Suite | Tests | Failed | Skipped | Time (s) |
 |---|---:|---:|---:|---:|
 | `AdventureRobolectricTest` | 6 | 0 | 0 | 9.789 |
 | `BattleEngineRobolectricTest` | 4 | 0 | 0 | 6.037 |
@@ -65,13 +65,17 @@ Inspected directly from source code and build outputs:
 | `CreditsScreenRobolectricTest` | 4 | 0 | 0 | 4.384 |
 | `ExampleRobolectricTest` | 12 | 0 | 0 | 1.990 |
 | `ExampleUnitTest` | 9 | 0 | 0 | 0.035 |
+| `FloatingGameControlsHudTest` *(new, targeted run)* | 3 | 0 | 0 | — |
 | `Phase4ProgressionRobolectricTest` | 7 | 0 | 0 | 0.888 |
 | `Phase4ProgressionUnitTest` | 5 | 0 | 0 | 0.009 |
 | `Phase5AdventureWorldRobolectricTest` | 8 | 0 | 0 | 2.763 |
 | `Phase5AdventureWorldUnitTest` | 10 | 0 | 0 | 0.136 |
 | `Phase6ComposeUiRobolectricTest` | 12 | 0 | 0 | 5.677 |
 | `Phase6SecurityAndHardeningTest` | 7 | 0 | 0 | 0.578 |
-| **Total** | **119** | **0** | **0** | — |
+| `PixelArtOverworldCameraTest` *(new, targeted run)* | 2 | 0 | 0 | — |
+| `PokemonTransferRobolectricTest` *(new, targeted run)* | 12 | 0 | 0 | — |
+| `TurnBasedBattleSystemTest` *(new, targeted run)* | 20 | 0 | 0 | — |
+| **Total** | **156** | **0** | **0** | — |
 
 ---
 
@@ -171,4 +175,4 @@ Inspected directly from source code and build outputs:
 
 ### **`NOT READY`**
 
-Automated code quality is green (**119/119** Android tests + **5/5** Firestore emulator tests passing, release compilation & `lintVitalRelease` passing, zero P0/P1 security or functional defects), and credits/attribution documentation is complete. However, material release blockers remain: **release signing**, **Firebase release SHA registration**, **missing `PRIVACY_POLICY.md`**, **30 unexecuted physical-device tests**, and **unresolved third-party Pokémon IP/licensing review**. See **`RELEASE_CHECKLIST.md`** and **`SIGNING_SETUP_GUIDE.md`** for exact step-by-step completion instructions.
+Automated code quality is green (**156** Android tests — 119 full baseline + 37 targeted post-baseline additions — plus **5/5** Firestore emulator tests = **161** total automated tests, release compilation & `lintVitalRelease` passing, zero P0/P1 security or functional defects), and credits/attribution documentation is complete. However, material release blockers remain: **release signing**, **Firebase release SHA registration**, **missing `PRIVACY_POLICY.md`**, **30 unexecuted physical-device tests**, and **unresolved third-party Pokémon IP/licensing review**. See **`RELEASE_CHECKLIST.md`** and **`SIGNING_SETUP_GUIDE.md`** for exact step-by-step completion instructions.

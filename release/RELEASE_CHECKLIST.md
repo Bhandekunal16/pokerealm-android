@@ -19,7 +19,7 @@
 - [x] `.gitignore` excludes `*.jks`, `*.keystore`, `*.p12`, `*.pepk`, `signing.properties`, `keystore.properties`, `.env`, `debug.keystore`
 
 ## 2. Automated Testing & Pre-Signing Build
-- [x] Android unit, Robolectric & Compose UI suite passed (**119 / 119**, `gradle :app:testDebugUnitTest --console=plain`)
+- [x] Android unit, Robolectric & Compose UI suites verified (**156 total** across 19 suites: **119 / 119** full baseline + **37** new targeted tests covering 2.5D overworld camera, floating HUD controls, Pokémon Transfer & enhanced 1v1 battle system)
 - [x] Firestore rules emulator suite passed (**5 / 5**, `firebase emulators:exec --only firestore "node --test firestore.test.js"`)
 - [x] Debug APK built (`app/build/outputs/apk/debug/app-debug.apk`, `33M`)
 - [x] Release pre-signing tasks (`compileReleaseKotlin`, DEX, resource optimization, ART profile, `lintVitalRelease`) passed

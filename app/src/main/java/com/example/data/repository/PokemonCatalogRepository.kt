@@ -20,6 +20,7 @@ import com.example.domain.model.PokedexFilterState
 import com.example.domain.model.PokemonMove
 import com.example.domain.model.PokemonSpecies
 import com.example.domain.model.StarterCatalogConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -157,9 +158,10 @@ class PokemonCatalogRepository(
         val startTime = clock()
 
         if (!forceRefresh &&
+          existingMeta != null &&
           isMetaCacheValid(existingMeta, existingSpeciesCount, existingUntypedCount, startTime)
         ) {
-          val validCount = existingMeta!!.syncedListCount
+          val validCount = existingMeta.syncedListCount
           _activeSyncProgress.value =
             ActiveProgress(
               isSyncing = false,
@@ -188,7 +190,8 @@ class PokemonCatalogRepository(
           existingMeta?.typesSynced != true ||
             (existingSpeciesCount > 20 && existingUntypedCount > maxOf(25, existingSpeciesCount / 10))
 
-        val result = runCatching {
+        val result: Result<Int> =
+          try {
           val collected = LinkedHashMap<Int, ApiListItem>()
           val cachedCatalogEntities =
             if (!forceRefresh && existingMeta != null && existingMeta.totalApiCount > 0 &&
@@ -406,8 +409,18 @@ class PokemonCatalogRepository(
               lastError = null,
             )
           )
-          finalListCount
-        }
+            Result.success(finalListCount)
+          } catch (e: CancellationException) {
+            _activeSyncProgress.value =
+              _activeSyncProgress.value.copy(
+                isSyncing = false,
+                phaseLabel = "",
+                errorMessage = null,
+              )
+            throw e
+          } catch (e: Exception) {
+            Result.failure(e)
+          }
 
         result.onFailure { err ->
           val prev = metaDao.getMetaOnce()
@@ -469,11 +482,15 @@ class PokemonCatalogRepository(
           .map { typeName ->
             async(Dispatchers.IO) {
               val resp =
-                runCatching {
+                try {
                   fetchWithRetry(maxAttempts = 3, initialDelayMs = 450L) {
                     api.getTypeDetail(value = typeName)
                   }
-                }.getOrNull()
+                } catch (e: CancellationException) {
+                  throw e
+                } catch (_: Exception) {
+                  null
+                }
               val body = resp?.takeIf { it.isSuccessful }?.body()?.string() ?: return@async null
               PokemonApiParser.parseTypeMembers(
                 raw = body,
@@ -634,7 +651,14 @@ class PokemonCatalogRepository(
 
       try {
         val slug = key.replace(" ", "-")
-        val moveResp = runCatching { api.getMoveDetail(value = slug) }.getOrNull()
+        val moveResp =
+          try {
+            api.getMoveDetail(value = slug)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            null
+          }
         val rawMove = moveResp?.takeIf { it.isSuccessful }?.body()?.string().orEmpty()
         val parsed = PokemonApiParser.parseMoveDetail(rawMove, fallbackMove.name)
         if (parsed != null) {
@@ -653,7 +677,10 @@ class PokemonCatalogRepository(
         }
         deferred.complete(parsed)
         parsed ?: fallbackMove
-      } catch (_: Throwable) {
+      } catch (e: CancellationException) {
+        deferred.cancel(e)
+        throw e
+      } catch (_: Exception) {
         deferred.complete(null)
         fallbackMove
       } finally {
@@ -699,7 +726,14 @@ class PokemonCatalogRepository(
 
       try {
         val slug = key.replace(" ", "-")
-        val abResp = runCatching { api.getAbilityDetail(value = slug) }.getOrNull()
+        val abResp =
+          try {
+            api.getAbilityDetail(value = slug)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            null
+          }
         val desc =
           if (abResp != null && abResp.isSuccessful) {
             val rawAb = abResp.body()?.string().orEmpty()
@@ -717,7 +751,10 @@ class PokemonCatalogRepository(
           }
         deferred.complete(desc)
         desc
-      } catch (_: Throwable) {
+      } catch (e: CancellationException) {
+        deferred.cancel(e)
+        throw e
+      } catch (_: Exception) {
         deferred.complete("")
         ""
       } finally {
@@ -776,9 +813,13 @@ class PokemonCatalogRepository(
         var latest = currentDomain
         if (forceRefresh || latest == null || !latest.isDetailSynced) {
           val detailResp =
-            runCatching {
+            try {
               fetchWithRetry(maxAttempts = 2) { api.getPokemonDetail(value = speciesId.toString()) }
-            }.getOrNull()
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              null
+            }
           val raw = detailResp?.takeIf { it.isSuccessful }?.body()?.string().orEmpty()
           if (raw.isNotBlank()) {
             PokemonApiParser.parsePokemonDetail(raw, fallback = latest)?.let { parsed ->
@@ -816,7 +857,10 @@ class PokemonCatalogRepository(
 
         deferred.complete(resultDomain)
         resultDomain
-      } catch (t: Throwable) {
+      } catch (e: CancellationException) {
+        deferred.cancel(e)
+        throw e
+      } catch (_: Exception) {
         val fallback = speciesDao.getSpeciesById(speciesId)?.toDomain()
         deferred.complete(fallback)
         fallback
@@ -849,8 +893,10 @@ class PokemonCatalogRepository(
           return response
         }
         lastError = IllegalStateException("HTTP ${response.code()}")
-      } catch (t: Throwable) {
-        lastError = t
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        lastError = e
       }
       attempt++
       if (attempt < maxAttempts) {

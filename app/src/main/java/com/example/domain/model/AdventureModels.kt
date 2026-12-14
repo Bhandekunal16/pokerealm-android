@@ -345,6 +345,8 @@ data class AdventureBattleRequest(
   val isDungeonBoss: Boolean = false,
   val isLegendaryEncounter: Boolean = false,
   val weather: WeatherState = WeatherState.CLEAR,
+  val customIntroLog: String? = null,
+  val customRosterSpeciesLevels: List<Pair<Int, Int>> = emptyList(),
 )
 
 object AdventureProgressJsonCodec {

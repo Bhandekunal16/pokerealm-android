@@ -1,7 +1,5 @@
 package com.example.domain.usecase
 
-import com.example.data.local.SeedCatalog
-import com.example.data.repository.GameRepository
 import com.example.domain.model.Achievement
 import com.example.domain.model.AdventureEvent
 import com.example.domain.model.AdventureEventKind
@@ -20,6 +18,7 @@ import com.example.domain.model.TreasureRewardType
 import com.example.domain.model.WeatherState
 import com.example.domain.repository.AdventureProgressRepository
 import com.example.domain.repository.AdventureRepository
+import com.example.domain.repository.AdventureRewardGateway
 import com.example.domain.world.AdventureInteractionValidator
 import com.example.domain.world.EnvironmentalEffectsEngine
 import com.example.domain.world.InteractionValidationResult
@@ -40,7 +39,7 @@ data class ExploreTransitionResult(
 class DiscoverLocationUseCase(
   private val adventureRepository: AdventureRepository,
   private val progressRepository: AdventureProgressRepository,
-  private val gameRepository: GameRepository,
+  private val gameRepository: AdventureRewardGateway,
 ) {
   suspend operator fun invoke(
     locationId: String,
@@ -164,7 +163,7 @@ data class TreasureCollectionResult(
 
 class CollectTreasureUseCase(
   private val progressRepository: AdventureProgressRepository,
-  private val gameRepository: GameRepository,
+  private val gameRepository: AdventureRewardGateway,
 ) {
   private val collectionMutex = Mutex()
 
@@ -263,13 +262,18 @@ class CollectTreasureUseCase(
 
   private fun resolveItemMeta(itemId: String?): Pair<String?, ItemCategory?> {
     if (itemId.isNullOrBlank()) return null to null
-    SeedCatalog.initialInventory.firstOrNull { it.itemId == itemId }?.let {
-      return it.name to it.category
-    }
+    gameRepository.resolveItemDisplayMetadata(itemId)?.let { return it }
     return when (itemId) {
+      "poke_ball" -> "Poké Ball" to ItemCategory.BALL
+      "great_ball" -> "Great Ball" to ItemCategory.BALL
+      "ultra_ball" -> "Ultra Ball" to ItemCategory.BALL
+      "master_ball" -> "Master Ball" to ItemCategory.BALL
+      "potion" -> "Potion" to ItemCategory.POTION
+      "super_potion" -> "Super Potion" to ItemCategory.POTION
       "hyper_potion" -> "Hyper Potion" to ItemCategory.POTION
       "max_potion" -> "Max Potion" to ItemCategory.POTION
-      "master_ball" -> "Master Ball" to ItemCategory.BALL
+      "full_heal" -> "Full Heal" to ItemCategory.POTION
+      "revive" -> "Revive" to ItemCategory.POTION
       else ->
         itemId.replace("_", " ").split(" ").joinToString(" ") { p -> p.replaceFirstChar { it.uppercase() } } to
           ItemCategory.STONE
@@ -287,7 +291,7 @@ data class PuzzleResolutionResult(
 class ResolvePuzzleUseCase(
   private val adventureRepository: AdventureRepository,
   private val progressRepository: AdventureProgressRepository,
-  private val gameRepository: GameRepository,
+  private val gameRepository: AdventureRewardGateway,
 ) {
   suspend operator fun invoke(
     puzzle: AdventurePuzzle,
@@ -357,7 +361,7 @@ data class QuestCompletionResult(
 class CompleteAdventureQuestUseCase(
   private val adventureRepository: AdventureRepository,
   private val progressRepository: AdventureProgressRepository,
-  private val gameRepository: GameRepository,
+  private val gameRepository: AdventureRewardGateway,
 ) {
   private val completionMutex = Mutex()
   fun isQuestObjectiveMet(quest: AdventureQuest, progress: ExplorationProgress): Boolean {
@@ -446,7 +450,7 @@ data class TriggeredEventOutcome(
 class TriggerAdventureEventUseCase(
   private val adventureRepository: AdventureRepository,
   private val progressRepository: AdventureProgressRepository,
-  private val gameRepository: GameRepository,
+  private val gameRepository: AdventureRewardGateway,
 ) {
   suspend fun rollRandomStepEvent(
     location: AdventureLocation,

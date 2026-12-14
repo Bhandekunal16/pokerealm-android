@@ -223,6 +223,141 @@ service cloud.firestore {
       }
     }
 
+    function isValidPvpBattleRoom(data) {
+      return data.keys().hasAll([
+          'hostUid', 'hostName', 'guestUid', 'guestName', 'memberUids',
+          'status', 'turnNumber', 'hostTeamJson', 'guestTeamJson',
+          'hostActiveIndex', 'guestActiveIndex', 'hostAction', 'guestAction',
+          'hostNeedsSwitch', 'guestNeedsSwitch', 'winnerUid',
+          'battleLog', 'lastTurnSummaryJson', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'hostUid', 'hostName', 'guestUid', 'guestName', 'memberUids',
+          'status', 'turnNumber', 'hostTeamJson', 'guestTeamJson',
+          'hostActiveIndex', 'guestActiveIndex', 'hostAction', 'guestAction',
+          'hostNeedsSwitch', 'guestNeedsSwitch', 'winnerUid',
+          'battleLog', 'lastTurnSummaryJson', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.hostUid, 128)
+        && isNonEmptyString(data.hostName, 32)
+        && isBoundedString(data.guestUid, 128)
+        && isBoundedString(data.guestName, 32)
+        && data.memberUids is list
+        && data.memberUids.size() >= 1 && data.memberUids.size() <= 2
+        && data.status in ['WAITING', 'ACTIVE', 'FINISHED', 'CANCELLED']
+        && isIntRange(data.turnNumber, 1, 500)
+        && isNonEmptyString(data.hostTeamJson, 65536)
+        && isBoundedString(data.guestTeamJson, 65536)
+        && isIntRange(data.hostActiveIndex, 0, 5)
+        && isIntRange(data.guestActiveIndex, 0, 5)
+        && isBoundedString(data.hostAction, 32)
+        && isBoundedString(data.guestAction, 32)
+        && data.hostNeedsSwitch is bool
+        && data.guestNeedsSwitch is bool
+        && isBoundedString(data.winnerUid, 128)
+        && (data.winnerUid == '' || data.winnerUid == data.hostUid || data.winnerUid == data.guestUid)
+        && isBoundedString(data.battleLog, 8192)
+        && isBoundedString(data.lastTurnSummaryJson, 4096)
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /pvpBattles/{roomId} {
+      allow get: if isSignedIn()
+        && (resource == null || existing().status == 'WAITING' || request.auth.uid in existing().memberUids);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && roomId.matches('^[A-Z2-9]{6}$')
+        && isValidPvpBattleRoom(incoming())
+        && incoming().hostUid == request.auth.uid
+        && incoming().guestUid == ''
+        && incoming().guestName == ''
+        && incoming().memberUids == [request.auth.uid]
+        && incoming().status == 'WAITING'
+        && incoming().turnNumber == 1
+        && incoming().guestTeamJson == ''
+        && incoming().hostActiveIndex == 0
+        && incoming().guestActiveIndex == 0
+        && incoming().hostAction == ''
+        && incoming().guestAction == ''
+        && incoming().hostNeedsSwitch == false
+        && incoming().guestNeedsSwitch == false
+        && incoming().winnerUid == '';
+      allow update: if isSignedIn()
+        && isValidPvpBattleRoom(incoming())
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          // 1. Guest atomic join (WAITING -> ACTIVE)
+          (
+            existing().status == 'WAITING'
+            && existing().guestUid == ''
+            && request.auth.uid != existing().hostUid
+            && incoming().guestUid == request.auth.uid
+            && isNonEmptyString(incoming().guestName, 32)
+            && incoming().memberUids == [existing().hostUid, request.auth.uid]
+            && incoming().status == 'ACTIVE'
+            && incoming().turnNumber == 1
+            && isNonEmptyString(incoming().guestTeamJson, 65536)
+            && incoming().guestActiveIndex == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestUid', 'guestName', 'memberUids', 'status',
+              'guestTeamJson', 'guestActiveIndex', 'battleLog', 'updatedAt'
+            ])
+          )
+          // 2. Guest submits move/switch action
+          || (
+            existing().status == 'ACTIVE'
+            && request.auth.uid == existing().guestUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestAction', 'updatedAt'
+            ])
+          )
+          // 3. Guest submits forced replacement switch on faint
+          || (
+            existing().status == 'ACTIVE'
+            && request.auth.uid == existing().guestUid
+            && existing().guestNeedsSwitch == true
+            && incoming().guestNeedsSwitch == false
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestActiveIndex', 'guestNeedsSwitch', 'battleLog', 'updatedAt'
+            ])
+          )
+          // 4. Guest forfeits
+          || (
+            existing().status == 'ACTIVE'
+            && request.auth.uid == existing().guestUid
+            && incoming().status == 'FINISHED'
+            && incoming().winnerUid == existing().hostUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'winnerUid', 'battleLog', 'updatedAt'
+            ])
+          )
+          // 5. Host cancels waiting room
+          || (
+            existing().status == 'WAITING'
+            && request.auth.uid == existing().hostUid
+            && incoming().status == 'CANCELLED'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'battleLog', 'updatedAt'
+            ])
+          )
+          // 6. Host action, forced switch, authoritative turn resolution, or forfeit
+          || (
+            existing().status == 'ACTIVE'
+            && request.auth.uid == existing().hostUid
+            && incoming().guestUid == existing().guestUid
+            && incoming().guestName == existing().guestName
+            && incoming().memberUids == existing().memberUids
+            && incoming().turnNumber >= existing().turnNumber
+            && incoming().turnNumber <= existing().turnNumber + 1
+          )
+        );
+      allow delete: if isSignedIn()
+        && existing().hostUid == request.auth.uid
+        && existing().status in ['WAITING', 'CANCELLED', 'FINISHED'];
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

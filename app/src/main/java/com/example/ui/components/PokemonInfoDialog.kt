@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
@@ -42,6 +43,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -84,6 +86,7 @@ fun PokemonInfoDialog(
   species: PokemonSpecies?,
   onDismiss: () -> Unit,
   onEvolveNow: (() -> Unit)? = null,
+  onTransfer: (() -> Unit)? = null,
 ) {
   val primaryColor = pokemonTypeColor(mon.primaryType)
   val secondaryColor = mon.secondaryType?.let { pokemonTypeColor(it) } ?: primaryColor
@@ -473,6 +476,34 @@ fun PokemonInfoDialog(
               .padding(horizontal = 16.dp, vertical = 12.dp),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          if (onTransfer != null) {
+            OutlinedButton(
+              onClick = onTransfer,
+              border = BorderStroke(1.2.dp, CrimsonOrb.copy(alpha = 0.75f)),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonOrb),
+              shape = RoundedCornerShape(14.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+              modifier =
+                Modifier.weight(1f)
+                  .defaultMinSize(minHeight = 48.dp)
+                  .testTag("transfer_pokemon_info_button"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.Send,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Transfer",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
           if (onEvolveNow != null) {
             Button(
               onClick = onEvolveNow,

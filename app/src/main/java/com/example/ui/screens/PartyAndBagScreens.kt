@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.Star
@@ -74,6 +75,7 @@ fun PartyScreen(
   onToggleParty: (Long) -> Unit,
   onUseItemOnPokemon: (itemId: String, pokemonUid: Long) -> Unit,
   onTriggerEvolution: (Long) -> Unit = {},
+  onTransferPokemon: (Long) -> Unit = {},
 ) {
   val storage = allOwned.filter { !it.isInParty }
   val potionCount = inventory.filter { it.category == ItemCategory.POTION }.sumOf { it.quantity }
@@ -132,6 +134,7 @@ fun PartyScreen(
         onUseCandy = { onUseItemOnPokemon("rare_candy", mon.uid) },
         onEvolveNow = { onTriggerEvolution(mon.uid) },
         onToggleParty = { onToggleParty(mon.uid) },
+        onTransfer = { onTransferPokemon(mon.uid) },
         onInspect = { inspectedMon = mon },
       )
     }
@@ -193,6 +196,22 @@ fun PartyScreen(
                 overflow = TextOverflow.Ellipsis,
               )
             }
+            Spacer(modifier = Modifier.width(6.dp))
+            OutlinedButton(
+              onClick = { onTransferPokemon(mon.uid) },
+              border = BorderStroke(1.dp, CrimsonOrb.copy(alpha = 0.7f)),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonOrb),
+              contentPadding = PaddingValues(0.dp),
+              modifier =
+                Modifier.size(48.dp)
+                  .testTag("transfer_storage_${mon.uid}"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.Send,
+                contentDescription = "Transfer ${mon.displayName} to Professor",
+                modifier = Modifier.size(18.dp),
+              )
+            }
           }
         }
       }
@@ -214,6 +233,10 @@ fun PartyScreen(
             onTriggerEvolution(mon.uid)
           }
         } else null,
+      onTransfer = {
+        inspectedMon = null
+        onTransferPokemon(mon.uid)
+      },
     )
   }
 }
@@ -231,6 +254,7 @@ private fun PartyPokemonCard(
   onUseCandy: () -> Unit,
   onEvolveNow: () -> Unit,
   onToggleParty: () -> Unit,
+  onTransfer: () -> Unit,
   onInspect: () -> Unit,
 ) {
   val accent = pokemonTypeColor(mon.primaryType)
@@ -336,6 +360,7 @@ private fun PartyPokemonCard(
         onHeal = onHeal,
         onUseCandy = onUseCandy,
         onToggleParty = onToggleParty,
+        onTransfer = onTransfer,
       )
     }
   }
@@ -346,6 +371,7 @@ private enum class PartyActionKind {
   HEAL,
   CANDY,
   PC,
+  TRANSFER,
 }
 
 @Composable
@@ -358,6 +384,7 @@ private fun PartyActionButtonsRow(
   onHeal: () -> Unit,
   onUseCandy: () -> Unit,
   onToggleParty: () -> Unit,
+  onTransfer: () -> Unit,
 ) {
   val actions =
     buildList {
@@ -365,16 +392,18 @@ private fun PartyActionButtonsRow(
       if (canUsePotion) add(PartyActionKind.HEAL)
       if (canUseCandy) add(PartyActionKind.CANDY)
       add(PartyActionKind.PC)
+      add(PartyActionKind.TRANSFER)
     }
-  val textActionCount = actions.count { it != PartyActionKind.PC }
+  val textActionCount =
+    actions.count { it != PartyActionKind.PC && it != PartyActionKind.TRANSFER }
   val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
   // Minimum width needed to keep all buttons on 1 crisp single-line row without text wrapping
   val minSingleRowWidth =
     when (textActionCount) {
-      0 -> 48.dp
-      1 -> 150.dp
-      2 -> 220.dp
-      else -> (292 * fontScale).dp
+      0 -> 104.dp
+      1 -> 196.dp
+      2 -> 268.dp
+      else -> (344 * fontScale).dp
     }
 
   BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -386,11 +415,12 @@ private fun PartyActionButtonsRow(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         actions.forEach { kind ->
+          val isIconOnly = kind == PartyActionKind.PC || kind == PartyActionKind.TRANSFER
           PartyActionButtonItem(
             kind = kind,
             monUid = monUid,
             modifier =
-              if (kind == PartyActionKind.PC && textActionCount > 0) {
+              if (isIconOnly && textActionCount > 0) {
                 Modifier.width(48.dp).defaultMinSize(minHeight = 48.dp)
               } else {
                 Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
@@ -399,6 +429,7 @@ private fun PartyActionButtonsRow(
             onHeal = onHeal,
             onUseCandy = onUseCandy,
             onToggleParty = onToggleParty,
+            onTransfer = onTransfer,
           )
         }
       }
@@ -422,6 +453,7 @@ private fun PartyActionButtonsRow(
                 onHeal = onHeal,
                 onUseCandy = onUseCandy,
                 onToggleParty = onToggleParty,
+                onTransfer = onTransfer,
               )
             }
             if (rowItems.size == 1) {
@@ -443,6 +475,7 @@ private fun PartyActionButtonItem(
   onHeal: () -> Unit,
   onUseCandy: () -> Unit,
   onToggleParty: () -> Unit,
+  onTransfer: () -> Unit,
 ) {
   val actionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
   when (kind) {
@@ -522,6 +555,21 @@ private fun PartyActionButtonItem(
         Icon(
           Icons.Filled.SwapVert,
           contentDescription = "Move to PC",
+          modifier = Modifier.size(18.dp),
+        )
+      }
+    }
+    PartyActionKind.TRANSFER -> {
+      OutlinedButton(
+        onClick = onTransfer,
+        border = BorderStroke(1.dp, CrimsonOrb.copy(alpha = 0.7f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonOrb),
+        contentPadding = PaddingValues(0.dp),
+        modifier = modifier.testTag("transfer_party_$monUid"),
+      ) {
+        Icon(
+          Icons.AutoMirrored.Filled.Send,
+          contentDescription = "Transfer to Professor",
           modifier = Modifier.size(18.dp),
         )
       }

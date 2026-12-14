@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Explore
@@ -39,6 +40,8 @@ import androidx.compose.material.icons.filled.PersonPin
 import androidx.compose.material.icons.filled.ShieldMoon
 import androidx.compose.material.icons.filled.Signpost
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -70,6 +73,7 @@ import com.example.domain.model.ItemCategory
 import com.example.domain.model.PuzzleType
 import com.example.ui.components.HealingSanctuaryDialog
 import com.example.ui.components.PokeRealmPopupDialog
+import com.example.ui.components.PokemonArtwork
 import com.example.ui.components.chestPaletteForRarity
 import com.example.ui.components.drawChestGroundBase
 import com.example.ui.components.drawTreasureChest
@@ -89,6 +93,7 @@ fun AdventureModalsHost(
   onClaimQuest: (AdventureQuest, Int) -> Unit,
   onSolvePuzzle: (AdventurePuzzle, Int) -> Unit,
   onChallengeLegendary: (AdventureDialog.LegendaryConfrontation) -> Unit,
+  onChallengeNpcTrainer: (AdventureDialog.NpcDialogue) -> Unit = {},
 ) {
   if (dialog == null) return
 
@@ -192,6 +197,95 @@ fun AdventureModalsHost(
                 fontWeight = FontWeight.Bold,
                 color = EmeraldMeadow,
               )
+            }
+          }
+        }
+
+        dialog.trainerProfile?.let { profile ->
+          val lead = dialog.trainerLeadSpecies
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = CrimsonOrb.copy(alpha = 0.11f)),
+            border = BorderStroke(1.dp, CrimsonOrb.copy(alpha = 0.55f)),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "1v1 Trainer Battle",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = CrimsonOrb,
+                )
+                Surface(
+                  shape = RoundedCornerShape(50),
+                  color = CrimsonOrb.copy(alpha = 0.2f),
+                ) {
+                  Text(
+                    text = "${profile.team.size} Pokémon",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = CrimsonOrb,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                  )
+                }
+              }
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                if (lead != null) {
+                  PokemonArtwork(
+                    imageUrl = lead.resolvedArtworkUrl,
+                    name = lead.displayName,
+                    primaryType = lead.resolvedPrimaryType,
+                    size = 44.dp,
+                  )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text =
+                      if (lead != null) "Lead: ${lead.displayName} Lv.${profile.leadSlot.level}"
+                      else "Lead Pokémon Lv.${profile.leadSlot.level}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                  Text(
+                    text = "\"${profile.introLine}\"",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+              Button(
+                onClick = { onChallengeNpcTrainer(dialog) },
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("npc_challenge_battle_button"),
+                shape = RoundedCornerShape(12.dp),
+                colors =
+                  ButtonDefaults.buttonColors(
+                    containerColor = CrimsonOrb,
+                    contentColor = Color.White,
+                  ),
+              ) {
+                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Challenge ${dialog.npc.name}",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
             }
           }
         }
