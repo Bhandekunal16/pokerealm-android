@@ -40,9 +40,8 @@ import com.example.nativefeatures.AchievementNotifier
 import com.example.nativefeatures.ConnectivityMonitor
 import com.example.nativefeatures.HapticEngine
 import com.example.nativefeatures.SoundEngine
+import com.example.lib.Logger
 import com.google.firebase.FirebaseApp
-
-private const val TAG = "PokeRealmApp"
 
 class PokeRealmApp : Application(), ImageLoaderFactory {
     lateinit var database: PokeRealmDatabase
@@ -207,21 +206,23 @@ class PokeRealmApp : Application(), ImageLoaderFactory {
         initializeNativeFeatures()
     }
 
-    private fun initializeFirebase() {
-        try {
-            val firebaseApp = FirebaseApp.getApps(this)
-                .firstOrNull()
-                ?: FirebaseApp.initializeApp(this)
+    
+private fun initializeFirebase() {
+    try {
+        val firebaseApp = FirebaseApp.getApps(this)
+            .firstOrNull()
+            ?: FirebaseApp.initializeApp(this)
 
-            if (firebaseApp == null) {
-                Log.e(TAG, "Firebase initialization failed: no default FirebaseApp")
-            } else {
-                Log.d(TAG, "Firebase initialized successfully")
-            }
-        } catch (exception: Exception) {
-            Log.e(TAG, "Firebase initialization failed", exception)
+        if (firebaseApp == null) {
+            Logger.error("Firebase initialization failed: no default FirebaseApp")
+        } else {
+            Logger.info("Firebase initialized successfully")
         }
+    } catch (exception: Exception) {
+        Logger.error("Firebase initialization failed", exception)
     }
+}
+
 
     private fun initializeCoreDependencies() {
         database = PokeRealmDatabase.getInstance(this)
