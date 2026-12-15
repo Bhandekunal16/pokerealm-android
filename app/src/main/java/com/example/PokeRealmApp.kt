@@ -44,118 +44,54 @@ import com.example.lib.Logger
 import com.google.firebase.FirebaseApp
 
 class PokeRealmApp : Application(), ImageLoaderFactory {
-    lateinit var database: PokeRealmDatabase
-        private set
+    lateinit var database: PokeRealmDatabase private set
+    lateinit var apiService: PokemonApiService private set
+    lateinit var catalogRepository: PokemonCatalogRepository private set
+    lateinit var repository: GameRepository private set
+    lateinit var adventureRepository: AdventureRepository private set
+    lateinit var adventureProgressRepository: AdventureProgressRepository private set
+    lateinit var preferences: GamePreferencesRepository private set
+    lateinit var connectivityMonitor: ConnectivityMonitor private set
+    lateinit var hapticEngine: HapticEngine private set
+    lateinit var soundEngine: SoundEngine private set
+    lateinit var achievementNotifier: AchievementNotifier private set
 
-    lateinit var apiService: PokemonApiService
-        private set
-
-    lateinit var catalogRepository: PokemonCatalogRepository
-        private set
-
-    lateinit var repository: GameRepository
-        private set
-
-    lateinit var adventureRepository: AdventureRepository
-        private set
-
-    lateinit var adventureProgressRepository: AdventureProgressRepository
-        private set
-
-    lateinit var preferences: GamePreferencesRepository
-        private set
-
-  
-
-    lateinit var connectivityMonitor: ConnectivityMonitor
-        private set
-
-    lateinit var hapticEngine: HapticEngine
-        private set
-
-    lateinit var soundEngine: SoundEngine
-        private set
-
-    lateinit var achievementNotifier: AchievementNotifier
-        private set
-
-    val gameClockManager: GameClockManager by lazy {
-        GameClockManager()
-    }
-
-
-    val authDataSource: FirebaseAuthDataSource by lazy {
-        FirebaseAuthDataSource(this)
-    }
-
-    val firestoreDataSource: FirestoreDataSource by lazy {
-        FirestoreDataSource(this)
-    }
+    val gameClockManager: GameClockManager by lazy { GameClockManager()}
+    val authDataSource: FirebaseAuthDataSource by lazy { FirebaseAuthDataSource(this)}
+    val firestoreDataSource: FirestoreDataSource by lazy { FirestoreDataSource(this)}
 
 
     val authRepository: AuthRepository by lazy {
-        AuthRepositoryImpl(
-            authDataSource,
-            firestoreDataSource,
-            preferences
-        )
+        AuthRepositoryImpl(authDataSource, firestoreDataSource, preferences)
     }
 
     val syncRepository: GameSyncRepository by lazy {
-        GameSyncRepositoryImpl(
-            remoteDataSource = firestoreDataSource,
-            gameRepository = repository,
-            preferences = preferences,
-            adventureProgressRepository = adventureProgressRepository
-        )
+        GameSyncRepositoryImpl(remoteDataSource = firestoreDataSource, gameRepository = repository, preferences = preferences, adventureProgressRepository = adventureProgressRepository)
     }
 
 
     val discoverLocationUseCase: DiscoverLocationUseCase by lazy {
-        DiscoverLocationUseCase(
-            adventureRepository,
-            adventureProgressRepository,
-            repository
-        )
+        DiscoverLocationUseCase(adventureRepository, adventureProgressRepository, repository)
     }
 
     val exploreLocationUseCase: ExploreLocationUseCase by lazy {
-        ExploreLocationUseCase(
-            adventureRepository,
-            adventureProgressRepository,
-            discoverLocationUseCase
-        )
+        ExploreLocationUseCase(adventureRepository, adventureProgressRepository, discoverLocationUseCase)
     }
 
     val collectTreasureUseCase: CollectTreasureUseCase by lazy {
-        CollectTreasureUseCase(
-            adventureProgressRepository,
-            repository
-        )
+        CollectTreasureUseCase(adventureProgressRepository, repository)
     }
 
     val resolvePuzzleUseCase: ResolvePuzzleUseCase by lazy {
-        ResolvePuzzleUseCase(
-            adventureRepository,
-            adventureProgressRepository,
-            repository
-        )
+        ResolvePuzzleUseCase(adventureRepository, adventureProgressRepository, repository)
     }
 
     val completeAdventureQuestUseCase: CompleteAdventureQuestUseCase by lazy {
-        CompleteAdventureQuestUseCase(
-            adventureRepository,
-            adventureProgressRepository,
-            repository
-        )
+        CompleteAdventureQuestUseCase(adventureRepository, adventureProgressRepository, repository)
     }
 
     val triggerAdventureEventUseCase: TriggerAdventureEventUseCase by lazy {
-        TriggerAdventureEventUseCase(
-            adventureRepository,
-            adventureProgressRepository,
-            repository
-        )
+        TriggerAdventureEventUseCase(adventureRepository, adventureProgressRepository, repository)
     }
 
     val restoreAuthSessionUseCase: RestoreAuthSessionUseCase by lazy {
@@ -163,10 +99,7 @@ class PokeRealmApp : Application(), ImageLoaderFactory {
     }
 
     val signInWithGoogleUseCase: SignInWithGoogleUseCase by lazy {
-        SignInWithGoogleUseCase(
-            authRepository,
-            syncRepository
-        )
+        SignInWithGoogleUseCase(authRepository, syncRepository)
     }
 
     val playAsGuestUseCase: PlayAsGuestUseCase by lazy {
@@ -174,17 +107,11 @@ class PokeRealmApp : Application(), ImageLoaderFactory {
     }
 
     val signOutUseCase: SignOutUseCase by lazy {
-        SignOutUseCase(
-            authRepository,
-            syncRepository
-        )
+        SignOutUseCase(authRepository, syncRepository)
     }
 
     val deleteAccountUseCase: DeleteAccountUseCase by lazy {
-        DeleteAccountUseCase(
-            authRepository,
-            syncRepository
-        )
+        DeleteAccountUseCase(authRepository, syncRepository)
     }
 
 
@@ -209,15 +136,10 @@ class PokeRealmApp : Application(), ImageLoaderFactory {
     
 private fun initializeFirebase() {
     try {
-        val firebaseApp = FirebaseApp.getApps(this)
-            .firstOrNull()
-            ?: FirebaseApp.initializeApp(this)
+        val firebaseApp = FirebaseApp.getApps(this).firstOrNull()?: FirebaseApp.initializeApp(this)
 
-        if (firebaseApp == null) {
-            Logger.error("Firebase initialization failed: no default FirebaseApp")
-        } else {
-            Logger.info("Firebase initialized successfully")
-        }
+        if (firebaseApp == null) { Logger.error("Firebase initialization failed: no default FirebaseApp")} 
+        else {Logger.info("Firebase initialized successfully")}
     } catch (exception: Exception) {
         Logger.error("Firebase initialization failed", exception)
     }
@@ -231,31 +153,13 @@ private fun initializeFirebase() {
     }
 
     private fun initializeRepositories() {
-        catalogRepository = PokemonCatalogRepository(
-            database,
-            apiService
-        )
+        catalogRepository = PokemonCatalogRepository(database, apiService)
 
-        val onLocalChanged: suspend () -> Unit = {
-            preferences.recordLocalModification()
-        }
+        val onLocalChanged: suspend () -> Unit = { preferences.recordLocalModification()}
 
-        repository = GameRepository(
-            database,
-            apiService,
-            catalogRepository,
-            onLocalChanged
-        )
-
-        adventureRepository = AdventureRepositoryImpl(
-            database,
-            catalogRepository
-        )
-
-        adventureProgressRepository = AdventureProgressRepositoryImpl(
-            database,
-            onLocalChanged
-        )
+        repository = GameRepository(database, apiService, catalogRepository, onLocalChanged)
+        adventureRepository = AdventureRepositoryImpl(database, catalogRepository)
+        adventureProgressRepository = AdventureProgressRepositoryImpl(database, onLocalChanged)
     }
 
     private fun initializeNativeFeatures() {
@@ -268,21 +172,11 @@ private fun initializeFirebase() {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
-            .memoryCache {
-                MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
-                    .build()
-            }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("pokemon_artwork_cache"))
-                    .maxSizeBytes(100L * 1024L * 1024L)
-                    .build()
-            }
+            .memoryCache {MemoryCache.Builder(this).maxSizePercent(0.25).build()}
+            .diskCache {DiskCache.Builder().directory(cacheDir.resolve("pokemon_artwork_cache")).maxSizeBytes(100L * 1024L * 1024L).build()}
             .crossfade(true)
             .build()
     }
-
 
     override fun onTerminate() {
         super.onTerminate()
