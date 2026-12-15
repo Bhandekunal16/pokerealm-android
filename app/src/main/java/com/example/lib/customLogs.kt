@@ -24,7 +24,7 @@ object Logger {
         Log.e(TAG, message)
     }
 
-    fun error(message: String, throwable: Throwable) {
+    fun throwableError(message: String, throwable: Throwable) {
         Log.e(TAG, message, throwable)
     }
 }

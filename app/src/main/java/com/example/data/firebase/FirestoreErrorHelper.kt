@@ -1,7 +1,7 @@
 package com.example.data.firebase
 
-import android.util.Log
 import com.example.BuildConfig
+import com.example.lib.Logger
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONObject
 
@@ -21,10 +21,7 @@ fun handleFirestoreError(
   auth: FirebaseAuth = FirebaseAuth.getInstance(),
 ) {
   if (!BuildConfig.DEBUG) {
-    Log.w(
-      "FirestoreError",
-      "operation=${operationType.name.lowercase()} error=${exception::class.java.simpleName}",
-    )
+    Logger.error("operation=${operationType.name.lowercase()} error=${exception::class.java.simpleName}")
     return
   }
 
@@ -47,5 +44,5 @@ fun handleFirestoreError(
       put("authInfo", authInfo)
     }
 
-  Log.e("FirestoreError", errorPayload.toString(), exception)
+  Logger.error("${errorPayload.toString()}, ${exception}")
 }

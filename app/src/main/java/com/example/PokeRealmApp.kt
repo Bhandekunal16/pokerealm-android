@@ -140,7 +140,7 @@ private fun initializeFirebase() {
         if (firebaseApp == null) { Logger.error("Firebase initialization failed: no default FirebaseApp")} 
         else {Logger.info("Firebase initialized successfully")}
     } catch (exception: Exception) {
-        Logger.error("Firebase initialization failed", exception)
+        Logger.throwableError("Firebase initialization failed", exception)
     }
 }
 
