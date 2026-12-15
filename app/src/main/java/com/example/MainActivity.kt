@@ -109,85 +109,84 @@ class MainActivity : ComponentActivity() {
     )
   }
 
-  override fun onCreate(savedInstanceState: Bundle?) {
+  
+override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
     enableEdgeToEdge()
+
     setContent {
-      val settings by gameViewModel.settings.collectAsStateWithLifecycle()
-      val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
-      val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
-      val isOnline by authViewModel.isOnline.collectAsStateWithLifecycle()
+        val settings by gameViewModel.settings.collectAsStateWithLifecycle()
+        val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
+        val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+        val isOnline by authViewModel.isOnline.collectAsStateWithLifecycle()
+        val context = LocalContext.current
 
-      LaunchedEffect(settings.immersiveMode) {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior =
-          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (settings.immersiveMode) {
-          controller.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-          controller.show(WindowInsetsCompat.Type.systemBars())
+        val onGoogleSignIn = remember(context, authViewModel) {
+            { authViewModel.signInWithGoogle(context)}
         }
-      }
 
-      PokeRealmTheme(darkTheme = settings.darkTheme) {
-        when (val session = sessionState) {
-          AuthSessionState.Restoring -> {
-            AuthRestoringScreen()
-          }
+        LaunchedEffect(settings.immersiveMode) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
-          AuthSessionState.Unauthenticated -> {
-            val activityContext = LocalContext.current
-            WelcomeAuthScreen(
-              uiState = authUiState,
-              isOnline = isOnline,
-              onGoogleSignIn = { authViewModel.signInWithGoogle(activityContext) },
-              onPlayAsGuest = authViewModel::playAsGuest,
-              onDismissError = authViewModel::dismissMessages,
-            )
-          }
-
-          AuthSessionState.Guest,
-          is AuthSessionState.Authenticated -> {
-            val sessionKey =
-              when (session) {
-                is AuthSessionState.Authenticated -> session.user.uid
-                AuthSessionState.Guest -> "guest"
-              }
-
-            LaunchedEffect(sessionKey) {
-              gameViewModel.resetNavigationToSplash()
-            }
-
-            key(sessionKey) {
-              PokeRealmRoot(
-                viewModel = gameViewModel,
-                adventureViewModel = adventureViewModel,
-                authViewModel = authViewModel,
-                sessionState = session,
-                authUiState = authUiState,
-              )
-            }
-
-            authUiState.pendingConflict?.let { conflict ->
-              SyncConflictDialog(
-                conflict = conflict,
-                onChooseResolution = authViewModel::resolveConflict,
-              )
-            }
-
-            authUiState.pendingSignOutBackupFailure?.let { warning ->
-              SignOutBackupFailedDialog(
-                warning = warning,
-                onRetryBackup = authViewModel::retryBackupAndSignOut,
-                onSignOutWithoutBackup = authViewModel::confirmSignOutWithoutBackup,
-                onDismiss = authViewModel::dismissSignOutBackupWarning,
-              )
-            }
-          }
+            if (settings.immersiveMode) { controller.hide(WindowInsetsCompat.Type.systemBars())} 
+            else { controller.show(WindowInsetsCompat.Type.systemBars())}
         }
-      }
+
+        PokeRealmTheme(darkTheme = settings.darkTheme) {
+            when (val session = sessionState) {
+
+                AuthSessionState.Restoring -> { AuthRestoringScreen()}
+                AuthSessionState.Unauthenticated -> {
+                    WelcomeAuthScreen(
+                      uiState = authUiState, 
+                      isOnline = isOnline, 
+                      onGoogleSignIn = onGoogleSignIn, 
+                      onPlayAsGuest = authViewModel::playAsGuest, 
+                      onDismissError = authViewModel::dismissMessages
+                    )
+                }
+
+                AuthSessionState.Guest,
+                is AuthSessionState.Authenticated -> {
+
+                    val sessionKey = when (session) {
+                        is AuthSessionState.Authenticated -> session.user.uid
+                        AuthSessionState.Guest -> "guest"
+                        else -> return@PokeRealmTheme
+                    }
+
+                    LaunchedEffect(sessionKey) { gameViewModel.resetNavigationToSplash()}
+
+                    key(sessionKey) {
+                        PokeRealmRoot(
+                            viewModel = gameViewModel,
+                            adventureViewModel = adventureViewModel,
+                            authViewModel = authViewModel,
+                            sessionState = session,
+                            authUiState = authUiState
+                        )
+                    }
+
+                    authUiState.pendingConflict?.let { conflict ->
+                        SyncConflictDialog(conflict = conflict, onChooseResolution = authViewModel::resolveConflict)
+                    }
+
+                    authUiState.pendingSignOutBackupFailure?.let { warning ->
+                        SignOutBackupFailedDialog(
+                            warning = warning,
+                            onRetryBackup = authViewModel::retryBackupAndSignOut,
+                            onSignOutWithoutBackup = authViewModel::confirmSignOutWithoutBackup,
+                            onDismiss = authViewModel::dismissSignOutBackupWarning
+                        )
+                    }
+                }
+            }
+        }
     }
-  }
+}
+
 
   override fun onResume() {
     super.onResume()
