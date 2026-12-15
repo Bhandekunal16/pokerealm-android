@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,7 +56,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.example.data.firebase.PvpBattleRepository
 import com.example.domain.model.AuthSessionState
 import com.example.feature.auth.AuthRestoringScreen
 import com.example.feature.auth.AuthUiState
@@ -98,10 +98,33 @@ import com.example.ui.viewmodel.PvpBattleViewModel
 import com.example.ui.viewmodel.SyncUiState
 import com.example.ui.viewmodel.WorldExplorationMode
 
+private data class NavDestination(
+  val tab: GameTab,
+  val labelRes: Int,
+  val selectedIcon: ImageVector,
+  val unselectedIcon: ImageVector,
+)
+
+private val navDestinations = listOf(
+  NavDestination(GameTab.WORLD, R.string.nav_world, Icons.Filled.Explore, Icons.Outlined.Explore),
+  NavDestination(GameTab.PARTY, R.string.nav_party, Icons.Filled.Group, Icons.Outlined.Group),
+  NavDestination(
+    GameTab.POKEDEX,
+    R.string.nav_pokedex,
+    Icons.Filled.CatchingPokemon,
+    Icons.Outlined.CatchingPokemon,
+  ),
+  NavDestination(GameTab.BAG, R.string.nav_bag, Icons.Filled.Backpack, Icons.Outlined.Backpack),
+  NavDestination(GameTab.TRAINER, R.string.nav_trainer, Icons.Filled.Person, Icons.Outlined.Person),
+)
+
 class MainActivity : ComponentActivity() {
   private val gameViewModel: GameViewModel by viewModels()
   private val adventureViewModel: AdventureViewModel by viewModels()
   private val authViewModel: AuthViewModel by viewModels()
+  private val pvpBattleViewModel: PvpBattleViewModel by viewModels {
+    PvpBattleViewModel.factory(applicationContext)
+  }
   private val clockBroadcastObserver by lazy {
     com.example.nativefeatures.SystemClockBroadcastObserver(
       context = this,
@@ -164,6 +187,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                             viewModel = gameViewModel,
                             adventureViewModel = adventureViewModel,
                             authViewModel = authViewModel,
+                            pvpBattleViewModel = pvpBattleViewModel,
                             sessionState = session,
                             authUiState = authUiState
                         )
@@ -203,18 +227,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
   }
 }
 
-private data class NavDestination(
-  val tab: GameTab,
-  val labelRes: Int,
-  val selectedIcon: ImageVector,
-  val unselectedIcon: ImageVector,
-)
-
 @Composable
 fun PokeRealmRoot(
   viewModel: GameViewModel,
   adventureViewModel: AdventureViewModel,
   authViewModel: AuthViewModel,
+  pvpBattleViewModel: PvpBattleViewModel,
   sessionState: AuthSessionState,
   authUiState: AuthUiState,
 ) {
@@ -271,11 +289,10 @@ fun PokeRealmRoot(
 
   var showLogoutConfirm by remember { mutableStateOf(false) }
   var showPvpBattle by remember { mutableStateOf(false) }
-  val pvpViewModel =
-    remember(context.applicationContext) {
-      PvpBattleViewModel(PvpBattleRepository(context.applicationContext))
-    }
+  val pvpViewModel = pvpBattleViewModel
   val pvpUiState by pvpViewModel.uiState.collectAsStateWithLifecycle()
+  val hasAlivePartyMember = remember(party) { party.any { !it.isFainted } }
+  val latestTrainerBadges by rememberUpdatedState(trainerProfile?.badges ?: 0)
   val authenticatedUid = (sessionState as? AuthSessionState.Authenticated)?.user?.uid
   LaunchedEffect(authenticatedUid) {
     if (authenticatedUid == null) {
@@ -309,7 +326,7 @@ fun PokeRealmRoot(
 
   LaunchedEffect(Unit) {
     viewModel.adventureBattleCompleted.collect { event ->
-      adventureViewModel.handleBattleConcluded(event, trainerProfile?.badges ?: 0)
+      adventureViewModel.handleBattleConcluded(event, latestTrainerBadges)
     }
   }
 
@@ -359,20 +376,6 @@ fun PokeRealmRoot(
       }
     }
   }
-
-  val navItems =
-    listOf(
-      NavDestination(GameTab.WORLD, R.string.nav_world, Icons.Filled.Explore, Icons.Outlined.Explore),
-      NavDestination(GameTab.PARTY, R.string.nav_party, Icons.Filled.Group, Icons.Outlined.Group),
-      NavDestination(
-        GameTab.POKEDEX,
-        R.string.nav_pokedex,
-        Icons.Filled.CatchingPokemon,
-        Icons.Outlined.CatchingPokemon,
-      ),
-      NavDestination(GameTab.BAG, R.string.nav_bag, Icons.Filled.Backpack, Icons.Outlined.Backpack),
-      NavDestination(GameTab.TRAINER, R.string.nav_trainer, Icons.Filled.Person, Icons.Outlined.Person),
-    )
 
   Box(modifier = Modifier.fillMaxSize()) {
     when (appStage) {
@@ -471,7 +474,7 @@ fun PokeRealmRoot(
               bottomBar = {
                 if (!useRail) {
                   NavigationBar {
-                    navItems.forEach { item ->
+                    navDestinations.forEach { item ->
                       val selected = currentTab == item.tab
                       val label = stringResource(item.labelRes)
                       NavigationBarItem(
@@ -494,7 +497,7 @@ fun PokeRealmRoot(
               Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 if (useRail) {
                   NavigationRail(modifier = Modifier.fillMaxHeight()) {
-                    navItems.forEach { item ->
+                    navDestinations.forEach { item ->
                       val selected = currentTab == item.tab
                       val label = stringResource(item.labelRes)
                       NavigationRailItem(
@@ -591,7 +594,7 @@ fun PokeRealmRoot(
                                             dx = dx,
                                             dy = dy,
                                             trainerBadges = trainer.badges,
-                                            hasAlivePartyMember = party.any { !it.isFainted },
+                                            hasAlivePartyMember = hasAlivePartyMember,
                                           )
                                         },
                                         onStopMoving = adventureViewModel::stopPlayerMovement,
@@ -610,7 +613,7 @@ fun PokeRealmRoot(
                                               dx = stepX,
                                               dy = stepY,
                                               trainerBadges = trainer.badges,
-                                              hasAlivePartyMember = party.any { !it.isFainted },
+                                              hasAlivePartyMember = hasAlivePartyMember,
                                             )
                                           }
                                         },

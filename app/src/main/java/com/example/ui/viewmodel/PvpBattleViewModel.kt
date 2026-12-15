@@ -1,6 +1,8 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.firebase.PvpBattleRepository
 import com.example.domain.battle.PvpAction
@@ -32,6 +34,17 @@ class PvpBattleViewModel(
   private val repository: PvpBattleRepository,
   private val resolver: PvpBattleResolver = PvpBattleResolver(),
 ) : ViewModel() {
+
+  companion object {
+    fun factory(appContext: Context): ViewModelProvider.Factory =
+      object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+          require(modelClass.isAssignableFrom(PvpBattleViewModel::class.java))
+          return PvpBattleViewModel(PvpBattleRepository(appContext.applicationContext)) as T
+        }
+      }
+  }
 
   private val _uiState = MutableStateFlow(PvpUiState())
   val uiState: StateFlow<PvpUiState> = _uiState.asStateFlow()
