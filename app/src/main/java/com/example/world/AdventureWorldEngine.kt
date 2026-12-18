@@ -57,70 +57,23 @@ object AdventureWorldEngine {
     }
 
 
-    fun findPuzzleAffectingTile(location: AdventureLocation, x: Int, y: Int): AdventurePuzzle? {
-        val puzzles = location.puzzles
+    fun findPuzzleAffectingTile(location: AdventureLocation, x: Int, y: Int): AdventurePuzzle? =
+        location.findPuzzleAffectingTile(x, y)
 
-        for (i in puzzles.indices) {
-            val puzzle = puzzles[i]
+    private fun findPuzzleByTrigger(location: AdventureLocation, x: Int, y: Int): AdventurePuzzle? =
+        location.findPuzzleByTrigger(x, y)
 
-            if (
-                (puzzle.targetX == x && puzzle.targetY == y) ||
-                (puzzle.triggerX == x && puzzle.triggerY == y) ||
-                (x to y) in puzzle.extraTargetCoords
-            ) {
-                return puzzle
-            }
-        }
-        return null
-    }
+    private fun findPuzzleByTarget(location: AdventureLocation, x: Int, y: Int): AdventurePuzzle? =
+        location.findPuzzleByTarget(x, y)
 
-    private fun findPuzzleByTrigger(location: AdventureLocation, x: Int, y: Int): AdventurePuzzle? {
-        val puzzles = location.puzzles
-        for (i in puzzles.indices) {
-            val puzzle = puzzles[i]
-            if (puzzle.triggerX == x && puzzle.triggerY == y) { return puzzle}
-        }
-        return null
-    }
+    private fun findNpcAt(location: AdventureLocation, x: Int, y: Int) =
+        location.findNpcAt(x, y)
 
-    private fun findPuzzleByTarget(location: AdventureLocation, x: Int, y: Int): AdventurePuzzle? {
-        val puzzles = location.puzzles
+    private fun findTreasureAt(location: AdventureLocation, x: Int, y: Int) =
+        location.findTreasureAt(x, y)
 
-        for (i in puzzles.indices) {
-            val puzzle = puzzles[i]
-            if (puzzle.targetX == x && puzzle.targetY == y) { return puzzle}
-        }
-
-        return null
-    }
-
-    private fun findNpcAt(location: AdventureLocation, x: Int, y: Int) = location.npcs.let { 
-      npcs ->
-        for (i in npcs.indices) {
-            val npc = npcs[i]
-            if (npc.x == x && npc.y == y) { return@let npc}
-        }
-        null
-    }
-
-    private fun findTreasureAt(location: AdventureLocation, x: Int, y: Int) = location.treasures.let { 
-      treasures ->
-        for (i in treasures.indices) {
-            val treasure = treasures[i]
-            if (treasure.x == x && treasure.y == y) { return@let treasure }
-        }
-
-        null
-    }
-
-    private fun findPortalAt(location: AdventureLocation, x: Int, y: Int) = location.portals.let { 
-      portals ->
-        for (i in portals.indices) {
-            val portal = portals[i]
-            if (portal.x == x && portal.y == y) { return@let portal }
-        }
-        null
-    }
+    private fun findPortalAt(location: AdventureLocation, x: Int, y: Int) =
+        location.findPortalAt(x, y)
 
 
     fun findNearbyInteraction(

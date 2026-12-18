@@ -63,4 +63,58 @@
     <string name="credits_assets_subtitle">Typography, procedural rendering, audio &amp; external sprites</string>
     <string name="credits_disclaimer_heading">Disclaimer</string>
     <string name="credits_disclaimer_body">Acknowledging an API provider or intellectual property owner does not imply that they have endorsed, sponsored, or licensed PokéRealm.\n\nThird-party content remains subject to its respective ownership and licensing conditions.</string>
+    <string name="credits_disclaimer_subtitle">Intellectual property &amp; non-affiliation notice</string>
+    <string name="credits_footer_note">See CREDITS.md in the release package for the full API chain, licenses &amp; asset inventory.</string>
+
+    <!-- Pokédex, Party, Bag, Store, Trainer -->
+    <string name="pokedex_title">Pokédex Atlas</string>
+    <string name="pokedex_search_placeholder">Search all Pokémon by name or #ID…</string>
+    <string name="pokedex_sync_all">Sync All</string>
+    <string name="pokedex_syncing">Syncing</string>
+    <string name="pokedex_empty_title">No Matching Pokémon</string>
+    <string name="pokedex_empty_body">Try clearing active search terms or type filters, or sync the full catalog while online.</string>
+    <string name="pokedex_clear_filters">Clear Filters</string>
+    <string name="pokedex_sync_catalog">Sync Catalog</string>
+    <string name="pokedex_select_prompt_title">Select a Pokémon</string>
+    <string name="pokedex_select_prompt_body">Tap any Pokémon card on the left to inspect its base stats, abilities, evolutions, and learnable moves.</string>
+
+    <string name="party_subtitle">Set your Lead Pokémon, heal wounds, or evolve companions ready for their next stage.</string>
+    <string name="party_empty_title">No Pokémon in Your Roster Yet</string>
+    <string name="party_empty_body">Explore Tall Grass or Ancient Ruins in the World tab to battle and catch wild companions.</string>
+
+    <string name="bag_title">Adventure Bag</string>
+    <string name="bag_mart_cta">Poké Mart</string>
+    <string name="bag_empty_title">Your Adventure Bag is Empty</string>
+    <string name="bag_empty_category_title">No Items in This Category</string>
+    <string name="bag_empty_body">Visit the Poké Mart or open Treasure Chests to stock up on Poké Balls and Medicine.</string>
+    <string name="bag_empty_category_body">Try another category filter or restock supplies at the Poké Mart.</string>
+    <string name="bag_show_all">Show All</string>
+    <string name="bag_open_mart">Open Poké Mart</string>
+
+    <string name="store_title">Poké Mart</string>
+    <string name="store_subtitle">Capsules, healing supplies &amp; rare candies</string>
+    <string name="store_welcome_fallback">PokéRealm Supply Counter</string>
+    <string name="store_welcome_hint">Purchases go straight into your Adventure Bag</string>
+    <string name="store_empty_title">No items in this category</string>
+    <string name="store_empty_body">Select another filter above to browse Poké Mart inventory.</string>
+
+    <string name="trainer_card_label">Trainer Card</string>
+    <string name="trainer_achievements_heading">Achievements</string>
+    <string name="trainer_pvp_title">2-Device PvP Battle</string>
+    <string name="trainer_pvp_subtitle">Battle a friend live on another phone using a 6-character room code.</string>
+    <string name="trainer_pvp_cta">Open 2-Device Battle Arena</string>
+    <string name="trainer_save_game">Save Game</string>
+    <string name="trainer_share_card">Share Card</string>
+    <string name="trainer_restart_adventure">Start New Adventure</string>
+
+    <!-- Settings & House -->
+    <string name="settings_title">Game &amp; Settings</string>
+    <string name="settings_subtitle">Audio, display, notifications &amp; save data</string>
+    <string name="settings_save_now">Save Game Now</string>
+
+    <!-- Adventure Map & Quests -->
+    <string name="map_title">PokéRealm Adventure Atlas</string>
+    <string name="quests_title">Adventure Missions &amp; Atlas</string>
+    <string name="quests_subtitle">Quests, puzzles, &amp; Legendary Expeditions</string>
+    <string name="quests_empty">No quests in this category yet.</string>
 </resources>

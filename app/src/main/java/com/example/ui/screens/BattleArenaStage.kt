@@ -28,51 +28,41 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.example.domain.battle.StatusCondition
 import com.example.domain.model.BattleOutcome
 import com.example.domain.model.BattleState
 import com.example.domain.model.OwnedPokemon
-import com.example.ui.components.HpProgressBar
 import com.example.ui.components.PokemonArtwork
-import com.example.ui.components.TypeBadge
 import com.example.ui.theme.CrimsonOrb
 import com.example.ui.theme.EmeraldMeadow
-import com.example.ui.theme.ExpCyan
 import com.example.ui.theme.GoldenCompass
 import com.example.ui.theme.HpAmber
 import com.example.ui.theme.HpRed
 import com.example.ui.theme.MidnightBg
-import com.example.ui.theme.PoisonPurple
-import com.example.ui.theme.SapphireSky
 import kotlin.math.roundToInt
 
 @Composable
 internal fun BattleOpponentSection(
   battle: BattleState,
-  enemyEntranceX: Float,
-  enemyLungeX: Float,
-  enemyShake: Float,
-  enemyIdleBob: Float,
-  enemyFaintDrop: Float,
-  enemyFaintAlpha: Float,
+  enemyEntranceX: State<Float>,
+  enemyLungeX: State<Float>,
+  enemyShake: State<Float>,
+  enemyIdleBob: State<Float>,
+  enemyFaintDrop: State<Float>,
+  enemyFaintAlpha: State<Float>,
   enemyIsFainted: Boolean,
-  enemyHitFlash: Float,
-  ballBounce: Float,
+  enemyHitFlash: State<Float>,
+  ballBounce: State<Float>,
   showEnemyDamagePopup: Boolean,
   showEffectivenessBadge: Boolean,
 ) {
@@ -160,17 +150,17 @@ internal fun BattleOpponentSection(
           modifier =
             Modifier.offset {
               IntOffset(
-                x = (enemyEntranceX + enemyLungeX + enemyShake).roundToInt(),
-                y = ((if (enemyIsFainted) 0f else enemyIdleBob) + enemyFaintDrop).roundToInt(),
+                x = (enemyEntranceX.value + enemyLungeX.value + enemyShake.value).roundToInt(),
+                y = ((if (enemyIsFainted) 0f else enemyIdleBob.value) + enemyFaintDrop.value).roundToInt(),
               )
-            }.graphicsLayer { alpha = enemyFaintAlpha },
+            }.graphicsLayer { alpha = enemyFaintAlpha.value },
           contentAlignment = Alignment.Center,
         ) {
           if (battle.isThrowingBall) {
             Box(
               modifier =
                 Modifier.size(56.dp)
-                  .offset { IntOffset(ballBounce.roundToInt(), 0) }
+                  .offset { IntOffset(ballBounce.value.roundToInt(), 0) }
                   .clip(CircleShape)
                   .background(CrimsonOrb),
               contentAlignment = Alignment.Center,
@@ -189,14 +179,16 @@ internal fun BattleOpponentSection(
               primaryType = battle.enemySpecies.resolvedPrimaryType,
               size = 116.dp,
             )
-            if (enemyHitFlash > 0.05f) {
-              Box(
-                modifier =
-                  Modifier.size(104.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = enemyHitFlash * 0.45f))
-              )
-            }
+            Box(
+              modifier =
+                Modifier.size(104.dp)
+                  .graphicsLayer {
+                    val flash = enemyHitFlash.value
+                    alpha = if (flash > 0.05f) (flash * 0.45f).coerceIn(0f, 1f) else 0f
+                  }
+                  .clip(CircleShape)
+                  .background(Color.White)
+            )
           }
         }
 
@@ -272,16 +264,16 @@ internal fun BattlePlayerSection(
   battle: BattleState,
   activeMon: OwnedPokemon,
   party: List<OwnedPokemon>,
-  playerEntranceX: Float,
-  playerLungeX: Float,
-  playerShake: Float,
-  playerIdleBob: Float,
-  playerFaintDrop: Float,
-  playerFaintAlpha: Float,
+  playerEntranceX: State<Float>,
+  playerLungeX: State<Float>,
+  playerShake: State<Float>,
+  playerIdleBob: State<Float>,
+  playerFaintDrop: State<Float>,
+  playerFaintAlpha: State<Float>,
   playerIsFainted: Boolean,
-  playerHitFlash: Float,
+  playerHitFlash: State<Float>,
   showPlayerDamagePopup: Boolean,
-  animatedExp: Float,
+  animatedExp: State<Float>,
 ) {
   Row(
     modifier = Modifier.fillMaxWidth(),
@@ -302,10 +294,10 @@ internal fun BattlePlayerSection(
         modifier =
           Modifier.offset {
             IntOffset(
-              x = (playerEntranceX + playerLungeX + playerShake).roundToInt(),
-              y = ((if (playerIsFainted) 0f else playerIdleBob) + playerFaintDrop).roundToInt(),
+              x = (playerEntranceX.value + playerLungeX.value + playerShake.value).roundToInt(),
+              y = ((if (playerIsFainted) 0f else playerIdleBob.value) + playerFaintDrop.value).roundToInt(),
             )
-          }.graphicsLayer { alpha = playerFaintAlpha },
+          }.graphicsLayer { alpha = playerFaintAlpha.value },
         contentAlignment = Alignment.Center,
       ) {
         PokemonArtwork(
@@ -314,14 +306,16 @@ internal fun BattlePlayerSection(
           primaryType = activeMon.primaryType,
           size = 114.dp,
         )
-        if (playerHitFlash > 0.05f) {
-          Box(
-            modifier =
-              Modifier.size(100.dp)
-                .clip(CircleShape)
-                .background(HpRed.copy(alpha = playerHitFlash * 0.4f))
-          )
-        }
+        Box(
+          modifier =
+            Modifier.size(100.dp)
+              .graphicsLayer {
+                val flash = playerHitFlash.value
+                alpha = if (flash > 0.05f) (flash * 0.4f).coerceIn(0f, 1f) else 0f
+              }
+              .clip(CircleShape)
+              .background(HpRed)
+        )
       }
 
       androidx.compose.animation.AnimatedVisibility(
@@ -363,187 +357,6 @@ internal fun BattlePlayerSection(
       expFraction = animatedExp,
       partyRoster = party,
       modifier = Modifier.weight(1f).testTag("player_status_plate"),
-    )
-  }
-}
-
-@Composable
-internal fun ClassicRpgStatusPlate(
-  name: String,
-  level: Int,
-  primaryType: String,
-  secondaryType: String?,
-  status: StatusCondition,
-  attackStage: Int,
-  currentHp: Int,
-  maxHp: Int,
-  showNumericHp: Boolean,
-  accentColor: Color,
-  arrowPointsRight: Boolean,
-  expFraction: Float? = null,
-  partyRoster: List<OwnedPokemon> = emptyList(),
-  modifier: Modifier = Modifier,
-) {
-  val bracketArrowPath = remember { Path() }
-  Surface(
-    modifier =
-      modifier.drawBehind {
-        val strokeW = 3.dp.toPx()
-        val y = size.height + 2.dp.toPx()
-        drawLine(
-          color = accentColor.copy(alpha = 0.85f),
-          start = Offset(6.dp.toPx(), y),
-          end = Offset(size.width - 6.dp.toPx(), y),
-          strokeWidth = strokeW,
-          cap = StrokeCap.Round,
-        )
-        val tipX = if (arrowPointsRight) size.width - 2.dp.toPx() else 2.dp.toPx()
-        val baseX = if (arrowPointsRight) size.width - 12.dp.toPx() else 12.dp.toPx()
-        bracketArrowPath.rewind()
-        bracketArrowPath.apply {
-          moveTo(tipX, y)
-          lineTo(baseX, y - 4.dp.toPx())
-          lineTo(baseX, y + 4.dp.toPx())
-          close()
-        }
-        drawPath(bracketArrowPath, color = accentColor.copy(alpha = 0.9f))
-      },
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-    border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.65f)),
-    shadowElevation = 4.dp,
-  ) {
-    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = name,
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = ":L$level",
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.ExtraBold,
-          color = accentColor,
-        )
-      }
-      Spacer(modifier = Modifier.height(3.dp))
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        TypeBadge(primaryType)
-        secondaryType?.let { TypeBadge(it) }
-        if (status != StatusCondition.NONE) {
-          StatusConditionBadge(status)
-        }
-        if (attackStage != 0) {
-          val sign = if (attackStage > 0) "+" else ""
-          val stageColor = if (attackStage > 0) EmeraldMeadow else HpAmber
-          Text(
-            text = "ATK $sign$attackStage",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = stageColor,
-          )
-        }
-      }
-      Spacer(modifier = Modifier.height(6.dp))
-      HpProgressBar(currentHp = currentHp.coerceAtLeast(0), maxHp = maxHp.coerceAtLeast(1))
-      if (showNumericHp) {
-        Spacer(modifier = Modifier.height(2.dp))
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          if (partyRoster.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-              partyRoster.forEach { member ->
-                Box(
-                  modifier =
-                    Modifier.size(7.dp)
-                      .clip(CircleShape)
-                      .background(if (member.isFainted) Color.Gray.copy(alpha = 0.4f) else EmeraldMeadow)
-                )
-              }
-            }
-          } else {
-            Spacer(modifier = Modifier.width(1.dp))
-          }
-          Text(
-            text = "${currentHp.coerceAtLeast(0)} / ${maxHp.coerceAtLeast(1)}",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-        }
-      }
-      if (expFraction != null) {
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text(
-            text = "EXP",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = ExpCyan,
-          )
-          Box(
-            modifier =
-              Modifier.weight(1f)
-                .height(5.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-          ) {
-            Box(
-              modifier =
-                Modifier.fillMaxWidth(expFraction)
-                  .height(5.dp)
-                  .clip(RoundedCornerShape(50))
-                  .background(ExpCyan)
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-internal fun StatusConditionBadge(status: StatusCondition) {
-  val tint =
-    when (status) {
-      StatusCondition.BURN -> HpRed
-      StatusCondition.POISON -> PoisonPurple
-      StatusCondition.PARALYSIS -> HpAmber
-      StatusCondition.SLEEP -> SapphireSky
-      StatusCondition.FREEZE -> ExpCyan
-      StatusCondition.NONE -> Color.Transparent
-    }
-  Surface(
-    shape = RoundedCornerShape(6.dp),
-    color = tint.copy(alpha = 0.22f),
-    border = BorderStroke(1.dp, tint.copy(alpha = 0.7f)),
-  ) {
-    Text(
-      text = status.shortCode,
-      style = MaterialTheme.typography.labelSmall,
-      fontWeight = FontWeight.Bold,
-      color = tint,
-      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
     )
   }
 }

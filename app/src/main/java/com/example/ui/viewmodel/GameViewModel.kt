@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -90,7 +91,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     repo.ownedPokemon.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
   val speciesCatalog: StateFlow<List<PokemonSpecies>> =
-    repo.allSpecies.stateIn(viewModelScope, SharingStarted.Eagerly, SeedCatalog.initialSpecies)
+    repo.observeRelevantSpecies(
+      allOwned.map { list -> list.map { it.speciesId }.toSet() }.distinctUntilChanged()
+    )
+      .distinctUntilChanged()
+      .stateIn(viewModelScope, SharingStarted.Eagerly, SeedCatalog.initialSpecies)
 
   val starterOptions: StateFlow<List<PokemonSpecies>> =
     speciesCatalog
@@ -98,6 +103,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val byId = SeedCatalog.initialSpecies.associateBy { it.id } + list.associateBy { it.id }
         StarterCatalogConfig.filterEligibleStarters(byId)
       }
+      .distinctUntilChanged()
       .stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
@@ -129,6 +135,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
   val hasSavedGame: StateFlow<Boolean> =
     combine(trainerProfile, allOwned) { trainer, owned -> trainer != null && owned.isNotEmpty() }
+      .distinctUntilChanged()
       .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
   private val _battleState = MutableStateFlow<BattleState?>(null)
@@ -172,6 +179,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
           emptyList()
         }
       }
+      .distinctUntilChanged()
       .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
   val nearbyInteraction: StateFlow<NearbyInteraction?> =
@@ -201,6 +209,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private var autoSyncedOnce = false
   private var moveIdleResetJob: Job? = null
   private var starterResetAuthorized = false
+  private var activeAuthSessionKey: String? = null
   private val starterMutex = Mutex()
 
   private val battleCoordinator =
@@ -323,6 +332,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
     triggerBackgroundCloudBackup()
+  }
+
+  fun onAuthSessionKeyChanged(sessionKey: String) {
+    if (activeAuthSessionKey == sessionKey) return
+    activeAuthSessionKey = sessionKey
+    resetNavigationToSplash()
+  }
+
+  fun clearAuthSessionKey() {
+    activeAuthSessionKey = null
   }
 
   fun resetNavigationToSplash() {

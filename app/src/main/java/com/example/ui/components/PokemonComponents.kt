@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,21 +52,25 @@ import com.example.ui.theme.GoldenCompass
 import com.example.ui.theme.HpAmber
 import com.example.ui.theme.HpGreen
 import com.example.ui.theme.HpRed
+import com.example.ui.theme.OverworldGlassSurface
+import com.example.ui.theme.adaptiveAccent
+import com.example.ui.theme.adaptiveAccentOn
 import com.example.ui.theme.pokemonTypeColor
 
 @Composable
 fun TypeBadge(type: String, modifier: Modifier = Modifier) {
   val bgColor = pokemonTypeColor(type)
+  val fgColor = adaptiveAccent(bgColor)
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(50),
-    color = bgColor.copy(alpha = 0.22f),
-    border = androidx.compose.foundation.BorderStroke(1.dp, bgColor.copy(alpha = 0.7f)),
+    color = bgColor.copy(alpha = 0.20f),
+    border = androidx.compose.foundation.BorderStroke(1.dp, bgColor.copy(alpha = 0.65f)),
   ) {
     Text(
       text = type.uppercase(),
       style = MaterialTheme.typography.labelSmall,
-      color = bgColor,
+      color = fgColor,
       fontWeight = FontWeight.Bold,
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
     )
@@ -130,6 +136,17 @@ fun PokemonArtwork(
 ) {
   val typeColor = pokemonTypeColor(primaryType)
   val context = LocalContext.current
+  val targetSizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+  val imageRequest = remember(context, imageUrl, targetSizePx) {
+    if (imageUrl.isBlank()) null
+    else {
+      ImageRequest.Builder(context)
+        .data(imageUrl)
+        .size(targetSizePx)
+        .crossfade(true)
+        .build()
+    }
+  }
   Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
     Box(
       modifier =
@@ -141,7 +158,7 @@ fun PokemonArtwork(
             )
           )
     )
-    if (imageUrl.isBlank()) {
+    if (imageRequest == null) {
       OfflinePokemonEmblem(
         name = name,
         primaryType = primaryType,
@@ -149,11 +166,7 @@ fun PokemonArtwork(
       )
     } else {
       SubcomposeAsyncImage(
-        model =
-          ImageRequest.Builder(context)
-            .data(imageUrl)
-            .crossfade(true)
-            .build(),
+        model = imageRequest,
         contentDescription = "$name artwork",
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -197,7 +210,7 @@ fun OfflinePokemonEmblem(
         end = Offset(center.x + radius * 0.85f, center.y),
         strokeWidth = 3f,
       )
-      drawCircle(color = accent, radius = radius * 0.22f, center = center)
+      drawCircle(color = accent, radius = radius * 0.34f, center = center)
     }
     Text(
       text = name.take(2).uppercase(),
@@ -209,17 +222,30 @@ fun OfflinePokemonEmblem(
 }
 
 @Composable
-fun ConnectivityBadge(isOnline: Boolean, isSyncing: Boolean, modifier: Modifier = Modifier) {
+fun ConnectivityBadge(
+  isOnline: Boolean,
+  isSyncing: Boolean,
+  modifier: Modifier = Modifier,
+  onDarkContainer: Boolean = false,
+) {
+  val hostSurface = if (onDarkContainer) OverworldGlassSurface else MaterialTheme.colorScheme.surface
+  val rawAccent =
+    when {
+      isSyncing -> GoldenCompass
+      isOnline -> EmeraldMeadow
+      else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
   val bg =
     when {
       isSyncing -> GoldenCompass.copy(alpha = 0.18f)
       isOnline -> EmeraldMeadow.copy(alpha = 0.18f)
+      onDarkContainer -> Color.White.copy(alpha = 0.14f)
       else -> MaterialTheme.colorScheme.surfaceVariant
     }
   val fg =
     when {
-      isSyncing -> GoldenCompass
-      isOnline -> EmeraldMeadow
+      isSyncing || isOnline -> adaptiveAccentOn(hostSurface, rawAccent)
+      onDarkContainer -> Color.White.copy(alpha = 0.85f)
       else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
   val icon =

@@ -42,6 +42,7 @@ class PokemonCatalogRepository(
   private val api: PokemonApiService,
   val cachePolicy: CatalogCachePolicy = CatalogCachePolicy(),
   private val clock: () -> Long = { System.currentTimeMillis() },
+  private val backoffDelay: suspend (Long) -> Unit = { delay(it) },
 ) {
   private val speciesDao = db.speciesDao()
   private val metaDao = db.catalogSyncMetaDao()
@@ -228,7 +229,7 @@ class PokemonCatalogRepository(
               if (!pageResp.isSuccessful) {
                 error("Catalog API HTTP ${pageResp.code()}")
               }
-              val rawBody = pageResp.body()?.string().orEmpty()
+              val rawBody = pageResp.body()?.use { it.string() }.orEmpty()
               val page = PokemonApiParser.parsePokemonPage(rawBody)
               if (page.totalCount > 0) {
                 totalCount = maxOf(totalCount, page.totalCount)
@@ -491,7 +492,7 @@ class PokemonCatalogRepository(
                 } catch (_: Exception) {
                   null
                 }
-              val body = resp?.takeIf { it.isSuccessful }?.body()?.string() ?: return@async null
+              val body = resp?.takeIf { it.isSuccessful }?.body()?.use { it.string() } ?: return@async null
               PokemonApiParser.parseTypeMembers(
                 raw = body,
                 fallbackTypeName = typeName,
@@ -653,13 +654,13 @@ class PokemonCatalogRepository(
         val slug = key.replace(" ", "-")
         val moveResp =
           try {
-            api.getMoveDetail(value = slug)
+            fetchWithRetry(maxAttempts = 2) { api.getMoveDetail(value = slug) }
           } catch (e: CancellationException) {
             throw e
           } catch (_: Exception) {
             null
           }
-        val rawMove = moveResp?.takeIf { it.isSuccessful }?.body()?.string().orEmpty()
+        val rawMove = moveResp?.takeIf { it.isSuccessful }?.body()?.use { it.string() }.orEmpty()
         val parsed = PokemonApiParser.parseMoveDetail(rawMove, fallbackMove.name)
         if (parsed != null) {
           moveAbilityDao.upsertMove(
@@ -728,7 +729,7 @@ class PokemonCatalogRepository(
         val slug = key.replace(" ", "-")
         val abResp =
           try {
-            api.getAbilityDetail(value = slug)
+            fetchWithRetry(maxAttempts = 2) { api.getAbilityDetail(value = slug) }
           } catch (e: CancellationException) {
             throw e
           } catch (_: Exception) {
@@ -736,7 +737,7 @@ class PokemonCatalogRepository(
           }
         val desc =
           if (abResp != null && abResp.isSuccessful) {
-            val rawAb = abResp.body()?.string().orEmpty()
+            val rawAb = abResp.body()?.use { it.string() }.orEmpty()
             val parsedDesc = PokemonApiParser.parseAbilityDetail(rawAb)
             moveAbilityDao.upsertAbility(
               AbilityEntity(
@@ -820,7 +821,7 @@ class PokemonCatalogRepository(
             } catch (_: Exception) {
               null
             }
-          val raw = detailResp?.takeIf { it.isSuccessful }?.body()?.string().orEmpty()
+          val raw = detailResp?.takeIf { it.isSuccessful }?.body()?.use { it.string() }.orEmpty()
           if (raw.isNotBlank()) {
             PokemonApiParser.parsePokemonDetail(raw, fallback = latest)?.let { parsed ->
               latest = parsed
@@ -878,21 +879,35 @@ class PokemonCatalogRepository(
     updated: PokemonSpecies,
   ): Boolean = previous.copy(lastUpdated = 0L) != updated.copy(lastUpdated = 0L)
 
-  private suspend fun fetchWithRetry(
+  internal suspend fun fetchWithRetry(
     maxAttempts: Int = 3,
     initialDelayMs: Long = 350L,
+    maxRetryAfterMs: Long = 10_000L,
     call: suspend () -> Response<ResponseBody>,
   ): Response<ResponseBody> {
     var attempt = 0
-    var delayMs = initialDelayMs
+    var delayMs = initialDelayMs.coerceAtLeast(0L)
     var lastError: Throwable? = null
     while (attempt < maxAttempts) {
+      var retryAfterDelayMs: Long? = null
       try {
         val response = call()
-        if (response.isSuccessful || (response.code() in 400..499 && response.code() != 429)) {
+        if (response.isSuccessful) {
           return response
         }
-        lastError = IllegalStateException("HTTP ${response.code()}")
+        val code = response.code()
+        if (code in 400..499 && code != 429 && code != 408) {
+          return response
+        }
+        if (code == 429 || code == 503) {
+          retryAfterDelayMs =
+            response.headers()["Retry-After"]
+              ?.trim()
+              ?.toLongOrNull()
+              ?.coerceAtLeast(0L)
+              ?.let { seconds -> minOf(seconds * 1000L, maxRetryAfterMs) }
+        }
+        lastError = IllegalStateException("HTTP $code")
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -900,8 +915,10 @@ class PokemonCatalogRepository(
       }
       attempt++
       if (attempt < maxAttempts) {
-        delay(delayMs)
-        delayMs *= 2
+        val baseWait = retryAfterDelayMs ?: delayMs
+        val jitter = if (baseWait > 0L) kotlin.random.Random.nextLong(0L, (baseWait / 4L).coerceIn(1L, 150L) + 1L) else 0L
+        backoffDelay(baseWait + jitter)
+        delayMs = (delayMs * 2L).coerceAtMost(maxRetryAfterMs)
       }
     }
     throw (lastError ?: IllegalStateException("API request failed"))

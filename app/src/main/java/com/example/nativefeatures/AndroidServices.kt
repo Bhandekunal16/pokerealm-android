@@ -71,20 +71,23 @@ class ConnectivityMonitor(context: Context) {
   }
 
   private fun checkCurrentConnectivity(): Boolean {
-    val active = cm.activeNetwork ?: return false
-    val caps = cm.getNetworkCapabilities(active) ?: return false
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    return runCatching {
+      val active = cm.activeNetwork ?: return false
+      val caps = cm.getNetworkCapabilities(active) ?: return false
+      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
   }
 }
 
 class HapticEngine(context: Context) {
+  private val appContext = context.applicationContext
   private val vibrator: Vibrator? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val mgr = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+      val mgr = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
       mgr?.defaultVibrator
     } else {
       @Suppress("DEPRECATION")
-      context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+      appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
   @Volatile var enabled: Boolean = true
@@ -134,7 +137,7 @@ class HapticEngine(context: Context) {
 
 /** Lightweight native Android chiptune synthesizer using AudioTrack (no external audio assets required). */
 class SoundEngine {
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var bgmJob: Job? = null
 
   @Volatile var bgmEnabled: Boolean = true
@@ -147,7 +150,7 @@ class SoundEngine {
     bgmEnabled = bgm
     sfxEnabled = sfx
     volume = vol.coerceIn(0f, 1f)
-    if (!bgm || !isAppForeground) {
+    if (!bgm || !isAppForeground || volume <= 0.005f) {
       stopBgm()
     } else if (bgmJob == null || bgmJob?.isActive != true) {
       startBgm()
@@ -160,7 +163,7 @@ class SoundEngine {
 
   fun onAppResume() {
     isAppForeground = true
-    if (bgmEnabled) startBgm()
+    if (bgmEnabled && volume > 0.005f) startBgm()
   }
 
   fun onAppPause() {
@@ -169,13 +172,14 @@ class SoundEngine {
   }
 
   private fun startBgm() {
+    if (!bgmEnabled || !isAppForeground || volume <= 0.005f) return
     if (bgmJob?.isActive == true) return
     bgmJob =
       scope.launch {
         val exploreNotes = doubleArrayOf(261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23)
         val battleNotes = doubleArrayOf(329.63, 392.00, 440.00, 493.88, 440.00, 392.00, 349.23, 392.00)
         var step = 0
-        while (isActive && bgmEnabled && isAppForeground) {
+        while (isActive && bgmEnabled && isAppForeground && volume > 0.005f) {
           val notes = if (isBattleMode) battleNotes else exploreNotes
           val freq = notes[step % notes.size]
           val durMs = if (isBattleMode) 175 else 280
@@ -192,12 +196,12 @@ class SoundEngine {
   }
 
   fun playStep() {
-    if (!sfxEnabled) return
+    if (!sfxEnabled || volume <= 0.005f) return
     scope.launch { playTone(165.0, 45, volume * 0.14f, square = false) }
   }
 
   fun playEncounter() {
-    if (!sfxEnabled) return
+    if (!sfxEnabled || volume <= 0.005f) return
     scope.launch {
       playTone(440.0, 80, volume * 0.25f, square = true)
       playTone(554.37, 80, volume * 0.25f, square = true)
@@ -206,7 +210,7 @@ class SoundEngine {
   }
 
   fun playAttack(superEffective: Boolean = false) {
-    if (!sfxEnabled) return
+    if (!sfxEnabled || volume <= 0.005f) return
     scope.launch {
       playTone(if (superEffective) 587.33 else 340.0, 90, volume * 0.26f, square = true)
       if (superEffective) playTone(880.0, 110, volume * 0.25f, square = true)
@@ -214,7 +218,7 @@ class SoundEngine {
   }
 
   fun playHeal() {
-    if (!sfxEnabled) return
+    if (!sfxEnabled || volume <= 0.005f) return
     scope.launch {
       playTone(523.25, 100, volume * 0.22f, square = false)
       playTone(659.25, 100, volume * 0.22f, square = false)
@@ -223,32 +227,44 @@ class SoundEngine {
   }
 
   fun playCaptureSuccess() {
-    if (!sfxEnabled) return
+    if (!sfxEnabled || volume <= 0.005f) return
     scope.launch {
-      listOf(523.25, 659.25, 783.99, 1046.50).forEach { freq ->
-        playTone(freq, 110, volume * 0.26f, square = false)
+      val freqs = doubleArrayOf(523.25, 659.25, 783.99, 1046.50)
+      for (i in freqs.indices) {
+        playTone(freqs[i], 110, volume * 0.26f, square = false)
       }
     }
   }
 
-  private fun playTone(freq: Double, durationMs: Int, gain: Float, square: Boolean) {
+  private suspend fun playTone(freq: Double, durationMs: Int, gain: Float, square: Boolean) {
     if (gain <= 0.005f) return
-    runCatching {
+    var track: AudioTrack? = null
+    try {
       val sampleRate = 22050
       val numSamples = (durationMs * sampleRate) / 1000
+      if (numSamples <= 0) return
       val buffer = ShortArray(numSamples)
+      val scale = gain * Short.MAX_VALUE
+      val invSamples = 1.0 / numSamples.toDouble()
+      val twoPiFreqOverRate = 2.0 * PI * freq / sampleRate
       for (i in 0 until numSamples) {
-        val env = 1.0 - (i.toDouble() / numSamples.toDouble()) * 0.7
-        val angle = 2.0 * PI * i * freq / sampleRate
-        val wave = if (square) (if (sin(angle) >= 0.0) 0.65 else -0.65) else sin(angle)
-        buffer[i] = (wave * env * gain * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        val env = 1.0 - (i.toDouble() * invSamples) * 0.7
+        val angle = twoPiFreqOverRate * i
+        val sine = sin(angle)
+        val wave = if (square) (if (sine >= 0.0) 0.65 else -0.65) else sine
+        buffer[i] =
+          (wave * env * scale)
+            .toInt()
+            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            .toShort()
       }
-      val minBuf = AudioTrack.getMinBufferSize(
-        sampleRate,
-        AudioFormat.CHANNEL_OUT_MONO,
-        AudioFormat.ENCODING_PCM_16BIT,
-      )
-      val track =
+      val minBuf =
+        AudioTrack.getMinBufferSize(
+          sampleRate,
+          AudioFormat.CHANNEL_OUT_MONO,
+          AudioFormat.ENCODING_PCM_16BIT,
+        )
+      val builtTrack =
         AudioTrack.Builder()
           .setAudioAttributes(
             AudioAttributes.Builder()
@@ -266,16 +282,26 @@ class SoundEngine {
           .setBufferSizeInBytes(maxOf(minBuf, buffer.size * 2))
           .setTransferMode(AudioTrack.MODE_STATIC)
           .build()
-      track.write(buffer, 0, buffer.size)
-      track.play()
-      Thread.sleep(durationMs.toLong() + 10L)
-      track.stop()
-      track.release()
+      track = builtTrack
+      builtTrack.write(buffer, 0, buffer.size)
+      builtTrack.play()
+      delay(durationMs.toLong() + 10L)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      // Ignore unavailable audio hardware in headless environments
+    } finally {
+      track?.let {
+        runCatching { it.stop() }
+        runCatching { it.release() }
+      }
     }
   }
 }
 
-class AchievementNotifier(private val context: Context) {
+class AchievementNotifier(context: Context) {
+  private val context: Context = context.applicationContext
+
   companion object {
     const val CHANNEL_ID = "pokerealm_achievements"
   }
@@ -286,16 +312,18 @@ class AchievementNotifier(private val context: Context) {
 
   private fun createChannel() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      val channel =
-        NotificationChannel(
-          CHANNEL_ID,
-          "PokéRealm Achievements",
-          NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-          description = "Notifies you when you unlock trainer milestones and badges."
-        }
-      mgr.createNotificationChannel(channel)
+      runCatching {
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val channel =
+          NotificationChannel(
+            CHANNEL_ID,
+            "PokéRealm Achievements",
+            NotificationManager.IMPORTANCE_DEFAULT,
+          ).apply {
+            description = "Notifies you when you unlock trainer milestones and badges."
+          }
+        mgr?.createNotificationChannel(channel)
+      }
     }
   }
 

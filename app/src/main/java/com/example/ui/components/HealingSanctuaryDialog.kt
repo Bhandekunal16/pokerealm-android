@@ -45,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -476,25 +475,4 @@ private fun RestorationStatTile(
       )
     }
   }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSparkleStar(
-  center: Offset,
-  radius: Float,
-  color: Color,
-) {
-  val inner = radius * 0.34f
-  val path =
-    Path().apply {
-      moveTo(center.x, center.y - radius)
-      lineTo(center.x + inner, center.y - inner)
-      lineTo(center.x + radius, center.y)
-      lineTo(center.x + inner, center.y + inner)
-      lineTo(center.x, center.y + radius)
-      lineTo(center.x - inner, center.y + inner)
-      lineTo(center.x - radius, center.y)
-      lineTo(center.x - inner, center.y - inner)
-      close()
-    }
-  drawPath(path = path, color = color)
 }

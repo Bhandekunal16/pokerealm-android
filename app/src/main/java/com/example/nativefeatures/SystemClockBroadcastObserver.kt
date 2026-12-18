@@ -15,7 +15,7 @@ import com.example.domain.world.GameClockManager
  * Guarded against duplicate registrations and safe to unregister repeatedly.
  */
 class SystemClockBroadcastObserver(
-  private val context: Context,
+  context: Context,
   private val clockManager: GameClockManager,
 ) {
   private val appContext: Context = context.applicationContext

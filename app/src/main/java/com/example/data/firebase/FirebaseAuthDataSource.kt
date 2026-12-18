@@ -110,7 +110,13 @@ class FirebaseAuthDataSource(private val appContext: Context) {
     return try {
       user.delete().await()
       withContext(NonCancellable) {
-        runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
+        try {
+          credentialManager.clearCredentialState(ClearCredentialStateRequest())
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          // Best-effort credential cache cleanup after user deletion.
+        }
       }
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -123,7 +129,13 @@ class FirebaseAuthDataSource(private val appContext: Context) {
   suspend fun signOut(): Result<Unit> {
     return try {
       withContext(NonCancellable) {
-        runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
+        try {
+          credentialManager.clearCredentialState(ClearCredentialStateRequest())
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          // Best-effort credential cache cleanup on sign-out.
+        }
         auth.signOut()
       }
       Result.success(Unit)

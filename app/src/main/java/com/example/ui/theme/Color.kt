@@ -1,6 +1,10 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 // Core PokéRealm Palette
 val MidnightBg = Color(0xFF0E1424)
@@ -69,3 +73,15 @@ fun pokemonTypeColor(type: String): Color =
     "fairy" -> Color(0xFFF472B6)
     else -> Color(0xFF94A3B8)
   }
+
+fun adaptiveAccentOn(
+  surface: Color,
+  accent: Color,
+  darkMixRatio: Float = 0.48f,
+): Color = if (surface.luminance() < 0.5f) accent else lerp(accent, MidnightBg, darkMixRatio)
+
+@Composable
+fun adaptiveAccent(
+  accent: Color,
+  darkMixRatio: Float = 0.48f,
+): Color = adaptiveAccentOn(MaterialTheme.colorScheme.surface, accent, darkMixRatio)

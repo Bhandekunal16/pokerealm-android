@@ -4,6 +4,7 @@ import com.example.domain.model.PokemonAbilityInfo
 import com.example.domain.model.PokemonMove
 import com.example.domain.model.PokemonSpecies
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 data class ApiListItem(val name: String, val id: Int?)
@@ -24,7 +25,12 @@ object PokemonApiParser {
   private fun unwrapObject(raw: String): JSONObject? {
     val trimmed = raw.trim()
     if (!trimmed.startsWith("{")) return null
-    val root = JSONObject(trimmed)
+    val root =
+      try {
+        JSONObject(trimmed)
+      } catch (_: JSONException) {
+        return null
+      }
     val dataObj = root.optJSONObject("data")
     return dataObj ?: root
   }
@@ -43,7 +49,12 @@ object PokemonApiParser {
       return PokemonPageResponse(0, null, null, emptyList())
     }
     if (trimmed.startsWith("[")) {
-      val arr = JSONArray(trimmed)
+      val arr =
+        try {
+          JSONArray(trimmed)
+        } catch (_: JSONException) {
+          return PokemonPageResponse(0, null, null, emptyList())
+        }
       val items = parseListItemsArray(arr)
       return PokemonPageResponse(
         totalCount = items.size,

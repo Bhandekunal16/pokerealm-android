@@ -42,7 +42,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -131,6 +133,7 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
 
   val allLocations: List<AdventureLocation> = adventureRepo.getAdventureMap().locations
   val allQuests: List<AdventureQuest> = adventureRepo.getAllQuests()
+  private val questsById: Map<String, AdventureQuest> = allQuests.associateBy { it.id }
 
   private val _worldMode = MutableStateFlow(WorldExplorationMode.ADVENTURE)
   val worldMode: StateFlow<WorldExplorationMode> = _worldMode.asStateFlow()
@@ -151,6 +154,7 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
         adventureRepo.getLocation(prog.currentLocationId)
           ?: adventureRepo.getAdventureMap().defaultLocation()
       }
+      .distinctUntilChanged()
       .stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
@@ -164,31 +168,49 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
   val timeOfDay: StateFlow<TimeOfDay> =
     clockState
       .map { it.timeOfDay }
+      .distinctUntilChanged()
       .stateIn(viewModelScope, SharingStarted.Eagerly, clockState.value.timeOfDay)
 
   private val _trainerBadges = MutableStateFlow(0)
 
+  private val currentWeatherFlow = progress.map { it.currentWeather }.distinctUntilChanged()
+
   val environmentalModifiers: StateFlow<EnvironmentalModifiers> =
-    combine(currentLocation, progress, timeOfDay) { loc, prog, tod ->
+    combine(currentLocation, currentWeatherFlow, timeOfDay) { loc, weather, tod ->
       EnvironmentalEffectsEngine.evaluate(
         timeOfDay = tod,
-        weather = prog.currentWeather,
+        weather = weather,
         environment = loc.environment,
       )
-    }.stateIn(
-      viewModelScope,
-      SharingStarted.Eagerly,
-      EnvironmentalEffectsEngine.evaluate(
-        timeOfDay = clockState.value.timeOfDay,
-        weather = ExplorationProgress().currentWeather,
-        environment = adventureRepo.getAdventureMap().defaultLocation().environment,
-      ),
-    )
+    }
+      .distinctUntilChanged()
+      .stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        EnvironmentalEffectsEngine.evaluate(
+          timeOfDay = clockState.value.timeOfDay,
+          weather = ExplorationProgress().currentWeather,
+          environment = adventureRepo.getAdventureMap().defaultLocation().environment,
+        ),
+      )
+
+  private val npcRelevantProgress =
+    progress.distinctUntilChanged { old, new ->
+      old.currentLocationId == new.currentLocationId &&
+        old.currentWeather == new.currentWeather &&
+        old.activeQuestIds == new.activeQuestIds &&
+        old.completedQuestIds == new.completedQuestIds &&
+        old.discoveredLocationIds == new.discoveredLocationIds &&
+        old.solvedPuzzleIds == new.solvedPuzzleIds &&
+        old.collectedTreasureIds == new.collectedTreasureIds &&
+        old.defeatedBossLocationIds == new.defeatedBossLocationIds &&
+        old.caughtLegendaryIds == new.caughtLegendaryIds
+    }
 
   val npcAvailabilityById: StateFlow<Map<String, NpcAvailability>> =
-    combine(currentLocation, progress, timeOfDay, _trainerBadges) { loc, prog, tod, badges ->
+    combine(currentLocation, npcRelevantProgress, timeOfDay, _trainerBadges) { loc, prog, tod, badges ->
       loc.npcs.associate { npc ->
-        val quest = npc.questId?.let { qid -> allQuests.firstOrNull { it.id == qid } }
+        val quest = npc.questId?.let { qid -> questsById[qid] }
         val questReady =
           quest != null &&
             quest.id !in prog.completedQuestIds &&
@@ -206,7 +228,9 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
             isQuestObjectiveReady = questReady,
           )
       }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    }
+      .distinctUntilChanged()
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
   private val _encounterPreviewNames = MutableStateFlow<List<String>>(emptyList())
   val encounterPreviewNames: StateFlow<List<String>> = _encounterPreviewNames.asStateFlow()
@@ -281,17 +305,19 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
 
     // Keep live encounter preview synchronized with location, real-world time of day, and weather
     viewModelScope.launch {
-      combine(currentLocation, timeOfDay, progress.map { it.currentWeather }) { loc, tod, weather ->
+      combine(currentLocation, timeOfDay, currentWeatherFlow) { loc, tod, weather ->
         Triple(loc, tod, weather)
-      }.collect { (loc, tod, weather) ->
-        _encounterPreviewNames.value =
-          adventureRepo.getAdventureEncounterPreviewNames(
-            location = loc,
-            timeOfDay = tod,
-            weather = weather,
-            limit = 4,
-          )
       }
+        .distinctUntilChanged()
+        .collectLatest { (loc, tod, weather) ->
+          _encounterPreviewNames.value =
+            adventureRepo.getAdventureEncounterPreviewNames(
+              location = loc,
+              timeOfDay = tod,
+              weather = weather,
+              limit = 4,
+            )
+        }
     }
   }
 
@@ -353,6 +379,8 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun onAppPause() {
     weatherTimerPaused = true
+    weatherTimerJob?.cancel()
+    weatherTimerJob = null
     clockManager.pause()
   }
 
@@ -434,7 +462,7 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
 
     val tile = loc.grid[ny][nx]
     if (tile == AdventureTileType.DUNGEON_ENTRANCE || tile == AdventureTileType.EXIT_PORTAL) {
-      val portal = loc.portals.firstOrNull { it.x == nx && it.y == ny }
+      val portal = loc.findPortalAt(nx, ny)
       if (portal != null) {
         stopPlayerMovement()
         viewModelScope.launch {
@@ -540,10 +568,7 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
         _activeDialog.value = AdventureDialog.LegendaryConfrontation(loc, spId, lvl)
       }
       InteractionKind.ADVENTURE_PORTAL -> {
-        val portal =
-          loc.portals.firstOrNull {
-            it.x == interaction.tileX && it.y == interaction.tileY
-          } ?: return
+        val portal = loc.findPortalAt(interaction.tileX, interaction.tileY) ?: return
         viewModelScope.launch {
           enterPortalInternal(
             portal.destinationLocationId,
@@ -642,7 +667,7 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
     y: Int,
     prog: ExplorationProgress,
   ) {
-    val sign = loc.signs.firstOrNull { it.x == x && it.y == y }
+    val sign = loc.findSignAt(x, y)
     val activeClock = clockState.value
     val activeTod = activeClock.timeOfDay
     val modifiers =
@@ -682,8 +707,8 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
     prog: ExplorationProgress,
     trainerBadges: Int,
   ) {
-    val npc = loc.npcs.firstOrNull { it.x == x && it.y == y } ?: return
-    val quest = npc.questId?.let { qid -> allQuests.firstOrNull { it.id == qid } }
+    val npc = loc.findNpcAt(x, y) ?: return
+    val quest = npc.questId?.let { qid -> questsById[qid] }
     val active = quest != null && quest.id in prog.activeQuestIds
     val completed = quest != null && quest.id in prog.completedQuestIds
     val readyToClaim =
@@ -778,7 +803,7 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
       progressRepo.activateQuest(questId)
       _cloudSyncRequested.tryEmit(Unit)
       _activeDialog.value = null
-      val qTitle = allQuests.firstOrNull { it.id == questId }?.title ?: "Adventure Quest"
+      val qTitle = questsById[questId]?.title ?: "Adventure Quest"
       _bannerEvents.tryEmit("Quest Accepted: $qTitle")
     }
   }
@@ -810,7 +835,7 @@ class AdventureViewModel(application: Application) : AndroidViewModel(applicatio
 
   private fun openTreasure(loc: AdventureLocation, x: Int, y: Int) {
     if (_openingChest.value != null || _activeDialog.value != null) return
-    val treasure = loc.treasures.firstOrNull { it.x == x && it.y == y } ?: return
+    val treasure = loc.findTreasureAt(x, y) ?: return
     val prog = progress.value
     val activeTod = timeOfDay.value
     val validation =

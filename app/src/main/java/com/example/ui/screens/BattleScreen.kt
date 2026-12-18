@@ -47,10 +47,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -106,19 +106,19 @@ fun BattleScreen(
   }
 
   val idleTransition = rememberInfiniteTransition(label = "battle_idle")
-  val enemyIdleBob by idleTransition.animateFloat(
+  val enemyIdleBobState = idleTransition.animateFloat(
     initialValue = -3f,
     targetValue = 3f,
     animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
     label = "enemy_bob",
   )
-  val playerIdleBob by idleTransition.animateFloat(
+  val playerIdleBobState = idleTransition.animateFloat(
     initialValue = 3f,
     targetValue = -3f,
     animationSpec = infiniteRepeatable(tween(1450, easing = FastOutSlowInEasing), RepeatMode.Reverse),
     label = "player_bob",
   )
-  val cursorBlink by idleTransition.animateFloat(
+  val cursorBlinkState = idleTransition.animateFloat(
     initialValue = 0.25f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
@@ -193,22 +193,22 @@ fun BattleScreen(
 
   val enemyIsFainted = battle.enemyCurrentHp <= 0
   val playerIsFainted = activeMon?.isFainted == true
-  val enemyFaintDrop by animateFloatAsState(
+  val enemyFaintDropState = animateFloatAsState(
     targetValue = if (enemyIsFainted) 44f else 0f,
     animationSpec = tween(320),
     label = "enemy_faint_drop",
   )
-  val enemyFaintAlpha by animateFloatAsState(
+  val enemyFaintAlphaState = animateFloatAsState(
     targetValue = if (enemyIsFainted) 0.15f else 1f,
     animationSpec = tween(320),
     label = "enemy_faint_alpha",
   )
-  val playerFaintDrop by animateFloatAsState(
+  val playerFaintDropState = animateFloatAsState(
     targetValue = if (playerIsFainted) 44f else 0f,
     animationSpec = tween(320),
     label = "player_faint_drop",
   )
-  val playerFaintAlpha by animateFloatAsState(
+  val playerFaintAlphaState = animateFloatAsState(
     targetValue = if (playerIsFainted) 0.15f else 1f,
     animationSpec = tween(320),
     label = "player_faint_alpha",
@@ -218,7 +218,7 @@ fun BattleScreen(
     if (activeMon != null) {
       (activeMon.exp.toFloat() / activeMon.expForNextLevel.coerceAtLeast(1)).coerceIn(0f, 1f)
     } else 0f
-  val animatedExp by animateFloatAsState(
+  val animatedExpState = animateFloatAsState(
     targetValue = expTarget,
     animationSpec = tween(420),
     label = "battle_exp_bar",
@@ -266,15 +266,15 @@ fun BattleScreen(
         ) {
       BattleOpponentSection(
         battle = battle,
-        enemyEntranceX = enemyEntranceX.value,
-        enemyLungeX = enemyLungeX.value,
-        enemyShake = enemyShake.value,
-        enemyIdleBob = enemyIdleBob,
-        enemyFaintDrop = enemyFaintDrop,
-        enemyFaintAlpha = enemyFaintAlpha,
+        enemyEntranceX = enemyEntranceX.asState(),
+        enemyLungeX = enemyLungeX.asState(),
+        enemyShake = enemyShake.asState(),
+        enemyIdleBob = enemyIdleBobState,
+        enemyFaintDrop = enemyFaintDropState,
+        enemyFaintAlpha = enemyFaintAlphaState,
         enemyIsFainted = enemyIsFainted,
-        enemyHitFlash = enemyHitFlash.value,
-        ballBounce = ballBounce.value,
+        enemyHitFlash = enemyHitFlash.asState(),
+        ballBounce = ballBounce.asState(),
         showEnemyDamagePopup = showEnemyDamagePopup,
         showEffectivenessBadge = showEffectivenessBadge,
       )
@@ -284,16 +284,16 @@ fun BattleScreen(
           battle = battle,
           activeMon = activeMon,
           party = party,
-          playerEntranceX = playerEntranceX.value,
-          playerLungeX = playerLungeX.value,
-          playerShake = playerShake.value,
-          playerIdleBob = playerIdleBob,
-          playerFaintDrop = playerFaintDrop,
-          playerFaintAlpha = playerFaintAlpha,
+          playerEntranceX = playerEntranceX.asState(),
+          playerLungeX = playerLungeX.asState(),
+          playerShake = playerShake.asState(),
+          playerIdleBob = playerIdleBobState,
+          playerFaintDrop = playerFaintDropState,
+          playerFaintAlpha = playerFaintAlphaState,
           playerIsFainted = playerIsFainted,
-          playerHitFlash = playerHitFlash.value,
+          playerHitFlash = playerHitFlash.asState(),
           showPlayerDamagePopup = showPlayerDamagePopup,
-          animatedExp = animatedExp,
+          animatedExp = animatedExpState,
         )
       }
 
@@ -322,7 +322,7 @@ fun BattleScreen(
               modifier =
                 Modifier.align(Alignment.BottomEnd)
                   .size(10.dp)
-                  .alpha(if (battle.isAnimating) 0.15f else cursorBlink)
+                  .graphicsLayer { alpha = if (battle.isAnimating) 0.15f else cursorBlinkState.value }
             ) {
               cursorTrianglePath.rewind()
               cursorTrianglePath.apply {

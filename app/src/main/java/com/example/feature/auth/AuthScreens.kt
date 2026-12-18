@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +59,7 @@ import com.example.ui.theme.CrimsonOrb
 import com.example.ui.theme.EmeraldMeadow
 import com.example.ui.theme.GoldenCompass
 import com.example.ui.theme.MidnightBg
+import com.example.ui.theme.adaptiveAccent
 
 @Composable
 fun AuthRestoringScreen() {
@@ -155,7 +157,7 @@ fun WelcomeAuthScreen(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
           )
         }
-        ConnectivityBadge(isOnline = isOnline, isSyncing = uiState.isBusy)
+        ConnectivityBadge(isOnline = isOnline, isSyncing = uiState.isBusy, onDarkContainer = true)
       }
 
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -201,7 +203,10 @@ fun WelcomeAuthScreen(
                 color = Color.White,
                 modifier = Modifier.weight(1f),
               )
-              TextButton(onClick = onDismissError) {
+              TextButton(
+                onClick = onDismissError,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+              ) {
                 Text("Dismiss", color = GoldenCompass)
               }
             }
@@ -233,7 +238,7 @@ fun WelcomeAuthScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Icon(Icons.Filled.CloudDone, contentDescription = null, tint = EmeraldMeadow)
+            Icon(Icons.Filled.CloudDone, contentDescription = null, tint = adaptiveAccent(EmeraldMeadow))
             Column(modifier = Modifier.weight(1f)) {
               Text(
                 text = "Cloud Save & Multi-Device Restore",

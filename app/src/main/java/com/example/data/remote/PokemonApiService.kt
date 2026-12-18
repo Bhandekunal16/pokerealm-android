@@ -50,6 +50,11 @@ interface PokemonApiService {
       if (!trimmed.startsWith("https://", ignoreCase = true)) {
         return DEFAULT_BASE_URL
       }
+      val parsedHost =
+        runCatching { java.net.URI(trimmed).host }.getOrNull()?.trim().orEmpty()
+      if (parsedHost.isBlank()) {
+        return DEFAULT_BASE_URL
+      }
       val withoutTrailingSlash = trimmed.trimEnd('/')
       val rootUrl =
         if (withoutTrailingSlash.endsWith("/pokemon", ignoreCase = true)) {
@@ -75,6 +80,9 @@ interface PokemonApiService {
           .connectTimeout(12, TimeUnit.SECONDS)
           .readTimeout(15, TimeUnit.SECONDS)
           .writeTimeout(12, TimeUnit.SECONDS)
+          .callTimeout(30, TimeUnit.SECONDS)
+          .followSslRedirects(true)
+          .retryOnConnectionFailure(true)
           .addInterceptor(logger)
           .build()
 

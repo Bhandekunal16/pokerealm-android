@@ -43,20 +43,32 @@ class AuthRepositoryImpl(
 
   init {
     scope.launch { restoreSessionOnLaunch() }
+    scope.launch {
+      authDataSource.authStateFlow().collect { firebaseUser ->
+        val currentState = _sessionState.value
+        if (firebaseUser == null && currentState is AuthSessionState.Authenticated) {
+          preferences.clearSessionSyncState()
+          _sessionState.value = AuthSessionState.Unauthenticated
+        }
+      }
+    }
   }
 
   override suspend fun restoreSessionOnLaunch() {
-    val settings = preferences.getCurrentSettings()
-    val firebaseUser = authDataSource.currentUser()
-    if (firebaseUser != null) {
-      val mapped = mapFirebaseUser(firebaseUser, settings.cloudSyncVersion.coerceAtLeast(1L))
-      val ensured = firestoreDataSource.ensureUserProfile(mapped).getOrDefault(mapped)
-      _sessionState.value = AuthSessionState.Authenticated(ensured)
-      return
-    }
-    if (settings.isGuestMode) {
-      _sessionState.value = AuthSessionState.Guest
-    } else {
+    try {
+      val settings = preferences.getCurrentSettings()
+      val firebaseUser = authDataSource.currentUser()
+      if (firebaseUser != null) {
+        val mapped = mapFirebaseUser(firebaseUser, settings.cloudSyncVersion.coerceAtLeast(1L))
+        val ensured = firestoreDataSource.ensureUserProfile(mapped).getOrDefault(mapped)
+        _sessionState.value = AuthSessionState.Authenticated(ensured)
+        return
+      }
+      _sessionState.value =
+        if (settings.isGuestMode) AuthSessionState.Guest else AuthSessionState.Unauthenticated
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
       _sessionState.value = AuthSessionState.Unauthenticated
     }
   }

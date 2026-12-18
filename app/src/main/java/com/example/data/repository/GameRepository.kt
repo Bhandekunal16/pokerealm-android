@@ -30,9 +30,13 @@ import com.example.domain.progression.StarterSelectionEngine
 import com.example.domain.repository.AdventureRewardGateway
 import com.example.domain.usecase.PokemonTransferGateway
 import com.example.domain.usecase.TransferPokemonResult
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,6 +76,24 @@ class GameRepository(
 
   val allSpecies: Flow<List<PokemonSpecies>> =
     speciesDao.observeAllSpecies().map { list -> list.map { it.toDomain() } }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  fun observeRelevantSpecies(ownedSpeciesIds: Flow<Set<Int>>): Flow<List<PokemonSpecies>> {
+    val baselineIds =
+      (StarterCatalogConfig.defaultStarterIds + SeedCatalog.initialSpecies.map { it.id }).toSet()
+    return ownedSpeciesIds
+      .map { ownedIds -> (baselineIds + ownedIds).sorted() }
+      .distinctUntilChanged()
+      .flatMapLatest { ids ->
+        if (ids.size <= 900) {
+          speciesDao.observeSpeciesByIds(ids).distinctUntilChanged().map { list ->
+            list.map { it.toDomain() }
+          }
+        } else {
+          speciesDao.observeAllSpecies().map { list -> list.map { it.toDomain() } }
+        }
+      }
+  }
 
   val ownedPokemon: Flow<List<OwnedPokemon>> =
     ownedDao.observeAllOwned().map { list -> list.map { it.toDomain() } }
@@ -126,28 +148,158 @@ class GameRepository(
       )
     }
 
+  internal fun validateAndSanitizeSnapshot(snapshot: LocalSaveSnapshot): LocalSaveSnapshot {
+    val fallbackMove =
+      PokemonMove(
+        name = "Tackle",
+        type = "normal",
+        power = 40,
+        accuracy = 100,
+        maxPp = 35,
+        currentPp = 35,
+        category = "Physical",
+      )
+    val seenPositiveUids = HashSet<Long>()
+    val validPokemonRaw =
+      snapshot.ownedPokemon
+        .filter { it.speciesId > 0 && it.speciesName.isNotBlank() }
+        .map { mon ->
+          val dedupedUid =
+            if (mon.uid > 0L && seenPositiveUids.add(mon.uid)) mon.uid else 0L
+          val safeMaxHp = mon.maxHp.coerceAtLeast(1)
+          val safeMoves =
+            mon.moves
+              .take(4)
+              .map { m ->
+                val maxPp = m.maxPp.coerceAtLeast(1)
+                m.copy(
+                  name = m.name.ifBlank { "Tackle" },
+                  type = m.type.ifBlank { "normal" },
+                  power = m.power.coerceAtLeast(0),
+                  accuracy = m.accuracy.coerceIn(0, 100),
+                  maxPp = maxPp,
+                  currentPp = m.currentPp.coerceIn(0, maxPp),
+                )
+              }
+              .ifEmpty { listOf(fallbackMove) }
+          mon.copy(
+            uid = dedupedUid,
+            speciesName = mon.speciesName.trim(),
+            nickname = mon.nickname?.trim()?.takeIf { it.isNotBlank() }?.take(24),
+            level = mon.level.coerceIn(1, 100),
+            exp = mon.exp.coerceAtLeast(0),
+            maxHp = safeMaxHp,
+            currentHp = mon.currentHp.coerceIn(0, safeMaxHp),
+            attack = mon.attack.coerceAtLeast(1),
+            defense = mon.defense.coerceAtLeast(1),
+            specialAttack = mon.specialAttack.coerceAtLeast(1),
+            specialDefense = mon.specialDefense.coerceAtLeast(1),
+            speed = mon.speed.coerceAtLeast(1),
+            primaryType = mon.primaryType.ifBlank { "normal" },
+            friendship = mon.friendship.coerceIn(0, 255),
+            moves = safeMoves,
+          )
+        }
+    if (validPokemonRaw.isEmpty()) {
+      throw com.example.domain.model.CloudDataCorruptedException(
+        "Snapshot contains no valid Pokémon to restore."
+      )
+    }
+
+    val partyMembers =
+      validPokemonRaw
+        .filter { it.isInParty }
+        .sortedBy { if (it.partySlot in 0..5) it.partySlot else Int.MAX_VALUE }
+        .take(6)
+        .ifEmpty { listOf(validPokemonRaw.first()) }
+    val slotByIdentity = HashMap<Int, Int>(partyMembers.size)
+    validPokemonRaw.forEachIndexed { idx, mon ->
+      val partyIndex = partyMembers.indexOfFirst { it === mon }
+      if (partyIndex >= 0) slotByIdentity[idx] = partyIndex
+    }
+    val sanitizedPokemon =
+      validPokemonRaw.mapIndexed { idx, mon ->
+        val slot = slotByIdentity[idx]
+        if (slot != null) mon.copy(isInParty = true, partySlot = slot)
+        else mon.copy(isInParty = false, partySlot = -1)
+      }
+
+    val rawTrainer = snapshot.trainer
+    val safeZoneId =
+      StoryProgressionEngine.resolveSafeCurrentZoneId(rawTrainer, SeedCatalog.zones)
+    val sanitizedTrainer =
+      StoryProgressionEngine.reconcile(
+        rawTrainer.copy(
+          name = rawTrainer.name.trim().ifBlank { "Ashwin" }.take(24),
+          coins = rawTrainer.coins.coerceIn(0, 100_000_000),
+          badges = rawTrainer.badges.coerceIn(0, 4),
+          stepsWalked = rawTrainer.stepsWalked.coerceAtLeast(0),
+          battlesWon = rawTrainer.battlesWon.coerceAtLeast(0),
+          pokemonCaught = maxOf(rawTrainer.pokemonCaught.coerceAtLeast(1), sanitizedPokemon.size),
+          currentZoneId = safeZoneId,
+          playerX = rawTrainer.playerX.coerceIn(0, 20),
+          playerY = rawTrainer.playerY.coerceIn(0, 20),
+        )
+      )
+
+    val sanitizedInventory =
+      snapshot.inventory
+        .filter { it.itemId.isNotBlank() }
+        .distinctBy { it.itemId }
+        .map { item ->
+          item.copy(
+            name = item.name.trim().ifBlank { item.itemId },
+            quantity = item.quantity.coerceAtLeast(0),
+            price = item.price.coerceAtLeast(0),
+            power = item.power.coerceAtLeast(0),
+          )
+        }
+        .ifEmpty { SeedCatalog.initialInventory }
+
+    val sanitizedDex =
+      snapshot.pokedexEntries
+        .filter { it.speciesId > 0 }
+        .distinctBy { it.speciesId }
+        .map { entry -> entry.copy(seen = entry.seen || entry.caught) }
+
+    return LocalSaveSnapshot(
+      trainer = sanitizedTrainer,
+      ownedPokemon = sanitizedPokemon,
+      inventory = sanitizedInventory,
+      pokedexEntries = sanitizedDex,
+    )
+  }
+
   suspend fun restoreFromSnapshot(snapshot: LocalSaveSnapshot) =
     withContext(Dispatchers.IO) {
+      val validated = validateAndSanitizeSnapshot(snapshot)
       ensureSeeded()
-      ownedDao.clearAll()
-      inventoryDao.clearAll()
-      pokedexDao.clearAll()
-      trainerDao.clearTrainer()
+      db.withTransaction {
+        ownedDao.clearAll()
+        inventoryDao.clearAll()
+        pokedexDao.clearAll()
+        trainerDao.clearTrainer()
 
-      trainerDao.upsertTrainer(TrainerProfileEntity.fromDomain(snapshot.trainer))
-      ownedDao.updateAll(snapshot.ownedPokemon.map { OwnedPokemonEntity.fromDomain(it) })
-      val restoredInventory = snapshot.inventory.ifEmpty { SeedCatalog.initialInventory }
-      inventoryDao.upsertAll(restoredInventory.map { InventoryItemEntity.fromDomain(it) })
-      snapshot.pokedexEntries.forEach { pokedexDao.upsertEntry(PokedexEntryEntity.fromDomain(it)) }
+        trainerDao.upsertTrainer(TrainerProfileEntity.fromDomain(validated.trainer))
+        ownedDao.updateAll(validated.ownedPokemon.map { OwnedPokemonEntity.fromDomain(it) })
+        inventoryDao.upsertAll(validated.inventory.map { InventoryItemEntity.fromDomain(it) })
+        if (validated.pokedexEntries.isNotEmpty()) {
+          pokedexDao.upsertEntries(
+            validated.pokedexEntries.map { PokedexEntryEntity.fromDomain(it) }
+          )
+        }
+      }
     }
 
   suspend fun clearUserProgress() =
     withContext(Dispatchers.IO) {
-      ownedDao.clearAll()
-      inventoryDao.clearAll()
-      pokedexDao.clearAll()
-      trainerDao.clearTrainer()
-      db.adventureDao().clearAllAdventureData()
+      db.withTransaction {
+        ownedDao.clearAll()
+        inventoryDao.clearAll()
+        pokedexDao.clearAll()
+        trainerDao.clearTrainer()
+        db.adventureDao().clearAllAdventureData()
+      }
     }
 
   suspend fun getEligibleStarters(
@@ -260,12 +412,6 @@ class GameRepository(
     starterSpeciesId: Int,
   ): Achievement? {
     ensureSeeded()
-    ownedDao.clearAll()
-    inventoryDao.clearAll()
-    pokedexDao.clearAll()
-    trainerDao.clearTrainer()
-    db.adventureDao().clearAllAdventureData()
-
     val resolvedStarterId =
       if (starterSpeciesId in StarterCatalogConfig.defaultStarterIds) starterSpeciesId
       else StarterCatalogConfig.defaultStarterIds.first()
@@ -277,11 +423,6 @@ class GameRepository(
 
     val starterOwned =
       createOwnedPokemon(starterSpecies, level = 5, inParty = true, slot = 0, biome = "Professor's Lab")
-    ownedDao.insert(OwnedPokemonEntity.fromDomain(starterOwned))
-    markPokedexSeenAndCaught(starterSpecies.id, caught = true)
-
-    inventoryDao.upsertAll(SeedCatalog.initialInventory.map { InventoryItemEntity.fromDomain(it) })
-
     val achievements =
       SeedCatalog.initialAchievements.map {
         if (it.id == "first_partner") it.copy(unlocked = true, unlockedAt = System.currentTimeMillis())
@@ -306,7 +447,28 @@ class GameRepository(
         earnedBadgeIds = emptySet(),
         starterChosen = true,
       )
-    trainerDao.upsertTrainer(TrainerProfileEntity.fromDomain(profile))
+    val now = System.currentTimeMillis()
+    db.withTransaction {
+      ownedDao.clearAll()
+      inventoryDao.clearAll()
+      pokedexDao.clearAll()
+      trainerDao.clearTrainer()
+      db.adventureDao().clearAllAdventureData()
+
+      ownedDao.insert(OwnedPokemonEntity.fromDomain(starterOwned))
+      val existingEntry = pokedexDao.getEntry(starterSpecies.id)
+      pokedexDao.upsertEntry(
+        PokedexEntryEntity(
+          speciesId = starterSpecies.id,
+          seen = true,
+          caught = true,
+          firstSeenAt = existingEntry?.firstSeenAt ?: now,
+          caughtAt = existingEntry?.caughtAt ?: now,
+        )
+      )
+      inventoryDao.upsertAll(SeedCatalog.initialInventory.map { InventoryItemEntity.fromDomain(it) })
+      trainerDao.upsertTrainer(TrainerProfileEntity.fromDomain(profile))
+    }
     onLocalProgressChanged()
     return achievements.firstOrNull { it.id == "first_partner" }
   }

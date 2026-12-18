@@ -22,6 +22,7 @@ import com.example.domain.repository.AdventureRepository
 import com.example.domain.world.AdventureEncounterEngine
 import com.example.domain.world.GameClockState
 import com.example.domain.world.WeatherEngine
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -520,14 +521,16 @@ class AdventureProgressRepositoryImpl(
     unlockedLocationIds: Set<String>,
   ) =
     withContext(Dispatchers.IO) {
-      dao.upsertSolvedPuzzle(
-        SolvedPuzzleEntity(
-          puzzleId = puzzleId,
-          locationId = locationId,
-          solvedAt = System.currentTimeMillis(),
+      db.withTransaction {
+        dao.upsertSolvedPuzzle(
+          SolvedPuzzleEntity(
+            puzzleId = puzzleId,
+            locationId = locationId,
+            solvedAt = System.currentTimeMillis(),
+          )
         )
-      )
-      syncUnlockedLocations(unlockedLocationIds)
+        syncUnlockedLocations(unlockedLocationIds)
+      }
       onLocalProgressChanged()
     }
 
@@ -550,14 +553,16 @@ class AdventureProgressRepositoryImpl(
     unlockedLocationIds: Set<String>,
   ) =
     withContext(Dispatchers.IO) {
-      dao.upsertQuestState(
-        AdventureQuestStateEntity(
-          questId = questId,
-          status = "COMPLETED",
-          updatedAt = System.currentTimeMillis(),
+      db.withTransaction {
+        dao.upsertQuestState(
+          AdventureQuestStateEntity(
+            questId = questId,
+            status = "COMPLETED",
+            updatedAt = System.currentTimeMillis(),
+          )
         )
-      )
-      syncUnlockedLocations(unlockedLocationIds)
+        syncUnlockedLocations(unlockedLocationIds)
+      }
       onLocalProgressChanged()
     }
 
@@ -567,16 +572,18 @@ class AdventureProgressRepositoryImpl(
   ) =
     withContext(Dispatchers.IO) {
       val prev = dao.getLocationOnce(locationId)
-      dao.upsertLocation(
-        DiscoveredLocationEntity(
-          locationId = locationId,
-          discovered = true,
-          unlocked = true,
-          bossDefeated = true,
-          discoveredAt = prev?.discoveredAt ?: System.currentTimeMillis(),
+      db.withTransaction {
+        dao.upsertLocation(
+          DiscoveredLocationEntity(
+            locationId = locationId,
+            discovered = true,
+            unlocked = true,
+            bossDefeated = true,
+            discoveredAt = prev?.discoveredAt ?: System.currentTimeMillis(),
+          )
         )
-      )
-      syncUnlockedLocations(unlockedLocationIds)
+        syncUnlockedLocations(unlockedLocationIds)
+      }
       onLocalProgressChanged()
     }
 
@@ -644,68 +651,14 @@ class AdventureProgressRepositoryImpl(
 
   override suspend fun restoreProgress(progress: ExplorationProgress) =
     withContext(Dispatchers.IO) {
-      dao.clearAllAdventureData()
       val now = System.currentTimeMillis()
-      dao.upsertProgress(
-        AdventureProgressEntity(
-          id = 1,
-          currentLocationId = progress.currentLocationId,
-          playerX = progress.playerX,
-          playerY = progress.playerY,
-          currentWeather = progress.currentWeather.name,
-          activeCheckpointLocationId = progress.activeCheckpointLocationId,
-          activeCheckpointX = progress.activeCheckpointX,
-          activeCheckpointY = progress.activeCheckpointY,
-          stepsInAdventure = progress.stepsInAdventure,
-          eventsTriggeredCount = progress.eventsTriggeredCount,
-          gameDay = progress.gameDay.coerceAtLeast(1),
-          gameMinuteOfDay = progress.gameMinuteOfDay.coerceIn(0, GameClockState.MINUTES_PER_DAY - 1),
-          weatherRemainingMinutes = progress.weatherRemainingMinutes.coerceIn(5, 1440),
-          lastUpdatedAt = progress.lastUpdatedAt.takeIf { it > 0 } ?: now,
-        )
-      )
-
       val allLocationIds =
         (progress.discoveredLocationIds +
             progress.unlockedLocationIds +
             progress.defeatedBossLocationIds)
           .toSet()
-      dao.upsertLocations(
-        allLocationIds.map { id ->
-          DiscoveredLocationEntity(
-            locationId = id,
-            discovered = id in progress.discoveredLocationIds,
-            unlocked = id in progress.unlockedLocationIds,
-            bossDefeated = id in progress.defeatedBossLocationIds,
-            discoveredAt = if (id in progress.discoveredLocationIds) now else null,
-          )
-        }
-      )
-
       val puzzlesById = AdventureCatalog.locations.flatMap { it.puzzles }.associateBy { it.id }
-      dao.upsertSolvedPuzzles(
-        progress.solvedPuzzleIds.map { pid ->
-          SolvedPuzzleEntity(
-            puzzleId = pid,
-            locationId = puzzlesById[pid]?.locationId ?: progress.currentLocationId,
-            solvedAt = now,
-          )
-        }
-      )
-
       val treasuresById = AdventureCatalog.locations.flatMap { it.treasures }.associateBy { it.id }
-      dao.upsertCollectedTreasures(
-        progress.collectedTreasureIds.map { tid ->
-          val t = treasuresById[tid]
-          CollectedTreasureEntity(
-            treasureId = tid,
-            locationId = t?.locationId ?: progress.currentLocationId,
-            grantedKeyId = t?.keyId,
-            collectedAt = now,
-          )
-        }
-      )
-
       val questEntities =
         progress.completedQuestIds.map { qid ->
           AdventureQuestStateEntity(questId = qid, status = "COMPLETED", updatedAt = now)
@@ -715,21 +668,73 @@ class AdventureProgressRepositoryImpl(
             .map { qid ->
               AdventureQuestStateEntity(questId = qid, status = "ACTIVE", updatedAt = now)
             }
-      dao.upsertQuestStates(questEntities)
-
       val legendLocBySpecies =
         AdventureCatalog.locations
           .mapNotNull { loc -> loc.legendarySpeciesId?.let { speciesId -> speciesId to loc.id } }
           .toMap()
-      dao.upsertCaughtLegendaries(
-        progress.caughtLegendaryIds.map { spId ->
-          CaughtLegendaryEntity(
-            speciesId = spId,
-            locationId = legendLocBySpecies[spId] ?: progress.currentLocationId,
-            caughtAt = now,
+
+      db.withTransaction {
+        dao.clearAllAdventureData()
+        dao.upsertProgress(
+          AdventureProgressEntity(
+            id = 1,
+            currentLocationId = progress.currentLocationId,
+            playerX = progress.playerX,
+            playerY = progress.playerY,
+            currentWeather = progress.currentWeather.name,
+            activeCheckpointLocationId = progress.activeCheckpointLocationId,
+            activeCheckpointX = progress.activeCheckpointX,
+            activeCheckpointY = progress.activeCheckpointY,
+            stepsInAdventure = progress.stepsInAdventure,
+            eventsTriggeredCount = progress.eventsTriggeredCount,
+            gameDay = progress.gameDay.coerceAtLeast(1),
+            gameMinuteOfDay = progress.gameMinuteOfDay.coerceIn(0, GameClockState.MINUTES_PER_DAY - 1),
+            weatherRemainingMinutes = progress.weatherRemainingMinutes.coerceIn(5, 1440),
+            lastUpdatedAt = progress.lastUpdatedAt.takeIf { it > 0 } ?: now,
           )
-        }
-      )
+        )
+        dao.upsertLocations(
+          allLocationIds.map { id ->
+            DiscoveredLocationEntity(
+              locationId = id,
+              discovered = id in progress.discoveredLocationIds,
+              unlocked = id in progress.unlockedLocationIds,
+              bossDefeated = id in progress.defeatedBossLocationIds,
+              discoveredAt = if (id in progress.discoveredLocationIds) now else null,
+            )
+          }
+        )
+        dao.upsertSolvedPuzzles(
+          progress.solvedPuzzleIds.map { pid ->
+            SolvedPuzzleEntity(
+              puzzleId = pid,
+              locationId = puzzlesById[pid]?.locationId ?: progress.currentLocationId,
+              solvedAt = now,
+            )
+          }
+        )
+        dao.upsertCollectedTreasures(
+          progress.collectedTreasureIds.map { tid ->
+            val t = treasuresById[tid]
+            CollectedTreasureEntity(
+              treasureId = tid,
+              locationId = t?.locationId ?: progress.currentLocationId,
+              grantedKeyId = t?.keyId,
+              collectedAt = now,
+            )
+          }
+        )
+        dao.upsertQuestStates(questEntities)
+        dao.upsertCaughtLegendaries(
+          progress.caughtLegendaryIds.map { spId ->
+            CaughtLegendaryEntity(
+              speciesId = spId,
+              locationId = legendLocBySpecies[spId] ?: progress.currentLocationId,
+              caughtAt = now,
+            )
+          }
+        )
+      }
     }
 
   override suspend fun resetProgress() =

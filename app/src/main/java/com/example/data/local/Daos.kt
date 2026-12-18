@@ -28,6 +28,9 @@ interface SpeciesDao {
   @Query("SELECT * FROM pokemon_species WHERE id IN (:ids) ORDER BY id ASC")
   suspend fun getSpeciesByIds(ids: List<Int>): List<PokemonSpeciesEntity>
 
+  @Query("SELECT * FROM pokemon_species WHERE id IN (:ids) ORDER BY id ASC")
+  fun observeSpeciesByIds(ids: List<Int>): Flow<List<PokemonSpeciesEntity>>
+
   @Query("SELECT * FROM pokemon_species WHERE LOWER(name) = LOWER(:name) LIMIT 1")
   suspend fun getSpeciesByName(name: String): PokemonSpeciesEntity?
 
@@ -309,6 +312,9 @@ interface PokedexDao {
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertEntry(entry: PokedexEntryEntity)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertEntries(entries: List<PokedexEntryEntity>)
 
   @Query("DELETE FROM pokedex_entries")
   suspend fun clearAll()

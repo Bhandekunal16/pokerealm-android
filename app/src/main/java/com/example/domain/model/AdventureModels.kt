@@ -248,7 +248,76 @@ data class AdventureLocation(
   val signs: List<LocationSign> = emptyList(),
   val checkpoints: List<DungeonCheckpoint> = emptyList(),
   val encounterTable: List<AdventureEncounterEntry> = emptyList(),
-)
+) {
+  private val npcsByCoord: Map<Long, AdventureNpc> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    if (npcs.isEmpty()) emptyMap() else npcs.associateBy { coordKey(it.x, it.y) }
+  }
+
+  private val treasuresByCoord: Map<Long, Treasure> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    if (treasures.isEmpty()) emptyMap() else treasures.associateBy { coordKey(it.x, it.y) }
+  }
+
+  private val portalsByCoord: Map<Long, LocationPortal> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    if (portals.isEmpty()) emptyMap() else portals.associateBy { coordKey(it.x, it.y) }
+  }
+
+  private val signsByCoord: Map<Long, LocationSign> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    if (signs.isEmpty()) emptyMap() else signs.associateBy { coordKey(it.x, it.y) }
+  }
+
+  private val puzzlesByTriggerCoord: Map<Long, AdventurePuzzle> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    if (puzzles.isEmpty()) emptyMap()
+    else buildMap(puzzles.size) {
+      for (i in puzzles.indices) {
+        val p = puzzles[i]
+        putIfAbsent(coordKey(p.triggerX, p.triggerY), p)
+      }
+    }
+  }
+
+  private val puzzlesByTargetCoord: Map<Long, AdventurePuzzle> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    if (puzzles.isEmpty()) emptyMap()
+    else buildMap(puzzles.size) {
+      for (i in puzzles.indices) {
+        val p = puzzles[i]
+        putIfAbsent(coordKey(p.targetX, p.targetY), p)
+      }
+    }
+  }
+
+  private val puzzlesByAffectingCoord: Map<Long, AdventurePuzzle> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    if (puzzles.isEmpty()) emptyMap()
+    else buildMap(puzzles.size * 2) {
+      for (i in puzzles.indices) {
+        val p = puzzles[i]
+        putIfAbsent(coordKey(p.targetX, p.targetY), p)
+        putIfAbsent(coordKey(p.triggerX, p.triggerY), p)
+        for (j in p.extraTargetCoords.indices) {
+          val extra = p.extraTargetCoords[j]
+          putIfAbsent(coordKey(extra.first, extra.second), p)
+        }
+      }
+    }
+  }
+
+  fun findNpcAt(x: Int, y: Int): AdventureNpc? = npcsByCoord[coordKey(x, y)]
+
+  fun findTreasureAt(x: Int, y: Int): Treasure? = treasuresByCoord[coordKey(x, y)]
+
+  fun findPortalAt(x: Int, y: Int): LocationPortal? = portalsByCoord[coordKey(x, y)]
+
+  fun findSignAt(x: Int, y: Int): LocationSign? = signsByCoord[coordKey(x, y)]
+
+  fun findPuzzleByTrigger(x: Int, y: Int): AdventurePuzzle? = puzzlesByTriggerCoord[coordKey(x, y)]
+
+  fun findPuzzleByTarget(x: Int, y: Int): AdventurePuzzle? = puzzlesByTargetCoord[coordKey(x, y)]
+
+  fun findPuzzleAffectingTile(x: Int, y: Int): AdventurePuzzle? = puzzlesByAffectingCoord[coordKey(x, y)]
+
+  companion object {
+    private fun coordKey(x: Int, y: Int): Long = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
+  }
+}
 
 data class AdventureMap(
   val locations: List<AdventureLocation>,
