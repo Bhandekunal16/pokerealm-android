@@ -833,6 +833,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   fun setHapticsEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setHapticsEnabled(enabled) }
   fun setNotificationsEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setNotificationsEnabled(enabled) }
   fun setImmersiveMode(enabled: Boolean) = viewModelScope.launch { prefs.setImmersiveMode(enabled) }
+  fun setSidebarCollapsed(collapsed: Boolean) = viewModelScope.launch { prefs.setSidebarCollapsed(collapsed) }
   fun setDarkTheme(enabled: Boolean) = viewModelScope.launch { prefs.setDarkTheme(enabled) }
 
   fun saveGameManually() {

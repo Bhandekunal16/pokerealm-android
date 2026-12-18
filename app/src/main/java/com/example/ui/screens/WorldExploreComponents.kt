@@ -337,6 +337,8 @@ fun WorldTileGridCanvas(
   externalZoom: Float? = null,
   showBuiltInZoomToggle: Boolean = true,
   preserveSquareTiles: Boolean = false,
+  fillViewport: Boolean = false,
+  fullBleed: Boolean = false,
 ) {
   val rows = zone.grid.size
   val cols = zone.grid.firstOrNull()?.size ?: 10
@@ -391,9 +393,9 @@ fun WorldTileGridCanvas(
   val biome = remember(zone.id) { biomeFromWorldZone(zone.id) }
 
   Card(
-    shape = RoundedCornerShape(16.dp),
-    border = BorderStroke(1.5.dp, EmeraldMeadow.copy(alpha = 0.55f)),
-    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    shape = RoundedCornerShape(if (fullBleed) 0.dp else 16.dp),
+    border = if (fullBleed) null else BorderStroke(1.5.dp, EmeraldMeadow.copy(alpha = 0.55f)),
+    elevation = CardDefaults.cardElevation(defaultElevation = if (fullBleed) 0.dp else 3.dp),
     modifier = modifier,
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -401,7 +403,7 @@ fun WorldTileGridCanvas(
         modifier =
           Modifier.fillMaxSize()
             .testTag("world_map_canvas")
-            .pointerInput(rows, cols, preserveSquareTiles) {
+            .pointerInput(rows, cols, preserveSquareTiles, fillViewport) {
               detectTapGestures { offset ->
                 val cam =
                   computeOverworldCamera(
@@ -413,6 +415,7 @@ fun WorldTileGridCanvas(
                     focusY = animPlayerYState.value,
                     zoom = animZoomState.value,
                     preserveSquareTiles = preserveSquareTiles,
+                    fillViewport = fillViewport,
                   )
                 val (tx, ty) = cam.screenToTile(offset.x, offset.y, cols, rows)
                 latestOnTapTile(tx, ty)
@@ -436,6 +439,7 @@ fun WorldTileGridCanvas(
             focusY = animPlayerY,
             zoom = animZoomState.value,
             preserveSquareTiles = preserveSquareTiles,
+            fillViewport = fillViewport,
           )
         drawClassicPixelOverworld(
           zone = zone,

@@ -169,6 +169,9 @@ internal fun PvpLobbyContent(
           text = "$trainerName's Battle Team",
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         val emeraldText = adaptiveAccent(EmeraldMeadow)
         Surface(
@@ -180,6 +183,7 @@ internal fun PvpLobbyContent(
             style = MaterialTheme.typography.labelSmall,
             color = emeraldText,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
           )
         }
@@ -423,12 +427,14 @@ internal fun PvpWaitingRoomCard(
             MaterialTheme.typography.displaySmall.copy(
               fontFamily = FontFamily.Monospace,
               fontWeight = FontWeight.Black,
-              letterSpacing = 8.sp,
+              letterSpacing = 5.sp,
             ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           textAlign = TextAlign.Center,
           modifier =
             Modifier.fillMaxWidth()
-              .padding(vertical = 20.dp)
+              .padding(horizontal = 12.dp, vertical = 18.dp)
               .testTag("pvp_room_code_text"),
         )
       }

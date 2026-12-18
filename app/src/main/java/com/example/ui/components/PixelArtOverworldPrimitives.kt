@@ -61,6 +61,7 @@ fun computeOverworldCamera(
   focusY: Float,
   zoom: Float,
   preserveSquareTiles: Boolean = false,
+  fillViewport: Boolean = false,
 ): OverworldCamera {
   val safeCols = cols.coerceAtLeast(1)
   val safeRows = rows.coerceAtLeast(1)
@@ -68,9 +69,14 @@ fun computeOverworldCamera(
   val baseTileW: Float
   val baseTileH: Float
   if (preserveSquareTiles && canvasW > 0f && canvasH > 0f) {
+    val fitMin = minOf(canvasW / safeCols.toFloat(), canvasH / safeRows.toFloat())
+    val fitFill = maxOf(canvasW / safeCols.toFloat(), canvasH / safeRows.toFloat())
     val squareBase =
-      if (clampedZoom <= 1.05f) minOf(canvasW / safeCols.toFloat(), canvasH / safeRows.toFloat())
-      else maxOf(canvasW / safeCols.toFloat(), canvasH / safeRows.toFloat()) * (clampedZoom / 1.35f).coerceAtLeast(1f)
+      when {
+        fillViewport -> fitFill * clampedZoom.coerceAtLeast(1f)
+        clampedZoom <= 1.05f -> fitMin
+        else -> fitFill * (clampedZoom / 1.35f).coerceAtLeast(1f)
+      }
     baseTileW = squareBase
     baseTileH = squareBase
   } else {

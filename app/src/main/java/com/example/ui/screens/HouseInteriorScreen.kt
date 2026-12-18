@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -79,6 +80,7 @@ import com.example.ui.theme.CrimsonOrb
 import com.example.ui.theme.EmeraldMeadow
 import com.example.ui.theme.GoldenCompass
 import com.example.ui.theme.adaptiveAccent
+import com.example.ui.theme.rememberAdaptiveLayoutMetrics
 import com.example.world.FacingDirection
 import com.example.world.TrainerSpriteSheet
 import kotlin.math.abs
@@ -268,36 +270,15 @@ fun HouseInteriorScreen(
       )
     },
   ) { innerPadding ->
-    Column(
-      modifier =
-        Modifier.fillMaxSize()
-          .padding(innerPadding)
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      Column(
-        modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Card(
-          shape = MaterialTheme.shapes.large,
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, GoldenCompass.copy(alpha = 0.45f)),
-        ) {
-          Text(
-            text = dialogueNote,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(12.dp),
-          )
-        }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+      val metrics = rememberAdaptiveLayoutMetrics()
 
+      val roomCanvasCard: @Composable (Modifier) -> Unit = { cardMod ->
         Card(
           shape = MaterialTheme.shapes.large,
           border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
           elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-          modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+          modifier = cardMod.aspectRatio(1f),
         ) {
           Canvas(
             modifier =
@@ -349,79 +330,76 @@ fun HouseInteriorScreen(
             )
           }
         }
+      }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-          val isCompact = maxWidth < 460.dp
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+      if (metrics.isTwoColumnLandscape) {
+        val roomSide = minOf(metrics.maxHeight - 20.dp, metrics.maxWidth * 0.45f, 480.dp).coerceAtLeast(160.dp)
+        Row(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(horizontal = metrics.horizontalPadding, vertical = 10.dp),
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            contentAlignment = Alignment.Center,
           ) {
-            Column(
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              HoldableDPadButton(Icons.Filled.KeyboardArrowUp, "Up", "house_dpad_up", { move(0, -1) }, { isMoving = false })
-              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                HoldableDPadButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Left", "house_dpad_left", { move(-1, 0) }, { isMoving = false })
-                Box(
-                  modifier = Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Icon(Icons.Filled.Home, contentDescription = null, tint = adaptiveAccent(GoldenCompass), modifier = Modifier.size(20.dp))
-                }
-                HoldableDPadButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Right", "house_dpad_right", { move(1, 0) }, { isMoving = false })
-              }
-              HoldableDPadButton(Icons.Filled.KeyboardArrowDown, "Down", "house_dpad_down", { move(0, 1) }, { isMoving = false })
-            }
+            roomCanvasCard(Modifier.size(roomSide))
+          }
 
-            Column(
-              modifier = Modifier.weight(1f).padding(start = if (isCompact) 12.dp else 18.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Button(
-                onClick = { nearby?.first?.let { interactWith(it) } },
-                enabled = nearby != null,
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).testTag("house_interact_button"),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                shape = MaterialTheme.shapes.medium,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonOrb),
-              ) {
-                Icon(Icons.Filled.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  text = nearby?.first?.label ?: "Interact",
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.Bold,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
+          Column(
+            modifier =
+              Modifier.weight(1.05f)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            HouseDialogueCard(dialogueNote = dialogueNote)
+            HouseControlsPanel(
+              nearbyLabel = nearby?.first?.label,
+              nearbyEnabled = nearby != null,
+              narrow = metrics.isNarrowPhone,
+              onMove = { dx, dy -> move(dx, dy) },
+              onRelease = { isMoving = false },
+              onInteract = { nearby?.first?.let { interactWith(it) } },
+              onRest = { interactWith(InteriorObject.BED) },
+              onExit = onExit,
+            )
+          }
+        }
+      } else {
+        val portraitRoomSide =
+          minOf(
+            metrics.maxWidth - metrics.horizontalPadding * 2,
+            metrics.maxHeight * 0.43f,
+            440.dp,
+          ).coerceAtLeast(180.dp)
 
-              Button(
-                onClick = { interactWith(InteriorObject.BED) },
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("house_rest_button"),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                shape = MaterialTheme.shapes.medium,
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldMeadow, contentColor = Color(0xFF06201D)),
-              ) {
-                Icon(Icons.Filled.Bed, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Rest & Heal", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-              }
-
-              OutlinedButton(
-                onClick = onExit,
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("house_exit_button"),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                shape = MaterialTheme.shapes.medium,
-              ) {
-                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Exit House", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-              }
-            }
+        Column(
+          modifier =
+            Modifier.fillMaxSize()
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = metrics.horizontalPadding, vertical = 10.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Column(
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            HouseDialogueCard(dialogueNote = dialogueNote)
+            roomCanvasCard(Modifier.size(portraitRoomSide))
+            HouseControlsPanel(
+              nearbyLabel = nearby?.first?.label,
+              nearbyEnabled = nearby != null,
+              narrow = metrics.isNarrowPhone,
+              onMove = { dx, dy -> move(dx, dy) },
+              onRelease = { isMoving = false },
+              onInteract = { nearby?.first?.let { interactWith(it) } },
+              onRest = { interactWith(InteriorObject.BED) },
+              onExit = onExit,
+            )
           }
         }
       }

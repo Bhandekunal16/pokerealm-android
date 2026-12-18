@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +58,7 @@ import com.example.domain.battle.PvpBattleStatus
 import com.example.ui.theme.PvpArenaBgBottom
 import com.example.ui.theme.PvpArenaBgMid
 import com.example.ui.theme.PvpArenaBgTop
+import com.example.ui.theme.rememberAdaptiveLayoutMetrics
 import kotlinx.coroutines.delay
 
 private enum class PvpSubMenu {
@@ -195,171 +198,242 @@ internal fun PvpArenaView(
           )
         ),
   ) {
+    val metrics = rememberAdaptiveLayoutMetrics()
     val viewportHeight = maxHeight
     val fontScale = LocalDensity.current.fontScale
-    val needsOuterScroll = viewportHeight < 580.dp || (viewportHeight < 700.dp && fontScale > 1.15f)
+    val needsOuterScroll = viewportHeight < 620.dp || (viewportHeight < 720.dp && fontScale > 1.15f)
     val outerScrollState = rememberScrollState()
 
-    Column(
-      modifier =
-        Modifier.fillMaxSize()
-          .then(if (needsOuterScroll) Modifier.verticalScroll(outerScrollState) else Modifier),
-      horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    val commandDeckContent: @Composable () -> Unit = {
+      when {
+        room.status == PvpBattleStatus.FINISHED -> {
+          PvpOutcomePanel(
+            iWon = room.winnerUid == currentUid,
+            opponentName = room.opponentName(currentUid),
+            onBackToLobby = onBackToLobby,
+            onExit = onExit,
+          )
+        }
+        room.status == PvpBattleStatus.CANCELLED -> {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Text("This room was cancelled.", style = MaterialTheme.typography.titleMedium)
+            Button(
+              onClick = onBackToLobby,
+              shape = RoundedCornerShape(14.dp),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .height(48.dp)
+                  .testTag("pvp_cancelled_back_button"),
+            ) {
+              Text("Back to Lobby", fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+        iNeedSwitch -> {
+          PvpTeamSwitchPanel(
+            team = myTeam,
+            activeIndex = myActiveIdx,
+            forced = true,
+            onSelect = onSubmitSwitch,
+            onBack = {},
+          )
+        }
+        oppNeedsSwitch -> {
+          PvpWaitingActionIndicator(
+            label = "Waiting for ${room.opponentName(currentUid)} to send out next Pokémon…"
+          )
+        }
+        myAction.isNotBlank() -> {
+          PvpWaitingActionIndicator(
+            label = "Action locked in! Waiting for ${room.opponentName(currentUid)}…"
+          )
+        }
+        subMenu == PvpSubMenu.FIGHT && myActive != null -> {
+          PvpMoveSelectionPanel(
+            active = myActive,
+            onSelectMove = { idx ->
+              onSubmitMove(idx)
+              subMenu = PvpSubMenu.MAIN
+            },
+            onBack = { subMenu = PvpSubMenu.MAIN },
+          )
+        }
+        subMenu == PvpSubMenu.POKEMON -> {
+          PvpTeamSwitchPanel(
+            team = myTeam,
+            activeIndex = myActiveIdx,
+            forced = false,
+            onSelect = { idx ->
+              onSubmitSwitch(idx)
+              subMenu = PvpSubMenu.MAIN
+            },
+            onBack = { subMenu = PvpSubMenu.MAIN },
+          )
+        }
+        else -> {
+          PvpMainCommandPanel(
+            canSwitch = myTeam.withIndex().any { (idx, s) -> idx != myActiveIdx && !s.isFainted },
+            onFight = { subMenu = PvpSubMenu.FIGHT },
+            onPokemon = { subMenu = PvpSubMenu.POKEMON },
+            onForfeit = onRequestForfeit,
+          )
+        }
+      }
+    }
+
+    if (metrics.isTwoColumnLandscape) {
       Column(
         modifier =
-          Modifier.widthIn(max = 620.dp)
-            .fillMaxWidth()
-            .then(
-              if (needsOuterScroll) Modifier.heightIn(min = viewportHeight)
-              else Modifier.height(viewportHeight)
-            )
+          Modifier.fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
       ) {
         PvpTopHudBar(
           room = room,
           onRequestForfeit = onRequestForfeit,
           onBackToLobby = onBackToLobby,
-          modifier =
-            Modifier.fillMaxWidth()
-              .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-              )
-              .padding(horizontal = 12.dp, vertical = 4.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         )
-
         errorMessage?.let { err ->
           PvpArenaErrorBanner(
             errorMessage = err,
             onClearError = onClearError,
-            modifier =
-              Modifier.fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
           )
         }
-
-        PvpBattleStage(
-          room = room,
-          currentUid = currentUid,
-          myTeam = myTeam,
-          oppTeam = oppTeam,
-          myActive = myActive,
-          oppActive = oppActive,
-          myShakeX = myShakeX.asState(),
-          oppShakeX = oppShakeX.asState(),
-          myPopupText = myPopupText,
-          oppPopupText = oppPopupText,
+        Row(
           modifier =
-            Modifier.fillMaxWidth()
-              .then(if (needsOuterScroll) Modifier.height(240.dp) else Modifier.weight(1f))
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-              .padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-
-        Spacer(Modifier.height(4.dp))
-
-        PvpBattleInfoPanel(
-          battleLog = room.battleLog,
-          modifier =
-            Modifier.fillMaxWidth()
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-              .padding(horizontal = 12.dp),
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Surface(
-          shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHigh,
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-          shadowElevation = 8.dp,
-          modifier = Modifier.fillMaxWidth(),
+            Modifier.weight(1f)
+              .fillMaxWidth()
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+              .padding(horizontal = 12.dp, vertical = 6.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          Box(
+          PvpBattleStage(
+            room = room,
+            currentUid = currentUid,
+            myTeam = myTeam,
+            oppTeam = oppTeam,
+            myActive = myActive,
+            oppActive = oppActive,
+            myShakeX = myShakeX.asState(),
+            oppShakeX = oppShakeX.asState(),
+            myPopupText = myPopupText,
+            oppPopupText = oppPopupText,
+            modifier = Modifier.weight(1.1f).fillMaxHeight(),
+          )
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+            shadowElevation = 8.dp,
+            modifier = Modifier.weight(0.9f).fillMaxHeight(),
+          ) {
+            Column(
+              modifier =
+                Modifier.fillMaxSize()
+                  .verticalScroll(rememberScrollState())
+                  .padding(12.dp),
+              verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+              PvpBattleInfoPanel(
+                battleLog = room.battleLog,
+                modifier = Modifier.fillMaxWidth(),
+              )
+              Spacer(Modifier.height(8.dp))
+              commandDeckContent()
+            }
+          }
+        }
+      }
+    } else {
+      Column(
+        modifier =
+          Modifier.fillMaxSize()
+            .then(if (needsOuterScroll) Modifier.verticalScroll(outerScrollState) else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Column(
+          modifier =
+            Modifier.widthIn(max = 620.dp)
+              .fillMaxWidth()
+              .then(
+                if (needsOuterScroll) Modifier.heightIn(min = viewportHeight)
+                else Modifier.height(viewportHeight)
+              )
+        ) {
+          PvpTopHudBar(
+            room = room,
+            onRequestForfeit = onRequestForfeit,
+            onBackToLobby = onBackToLobby,
             modifier =
               Modifier.fillMaxWidth()
                 .windowInsetsPadding(
-                  WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                  WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 )
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+          )
+
+          errorMessage?.let { err ->
+            PvpArenaErrorBanner(
+              errorMessage = err,
+              onClearError = onClearError,
+              modifier =
+                Modifier.fillMaxWidth()
+                  .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                  .padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+          }
+
+          PvpBattleStage(
+            room = room,
+            currentUid = currentUid,
+            myTeam = myTeam,
+            oppTeam = oppTeam,
+            myActive = myActive,
+            oppActive = oppActive,
+            myShakeX = myShakeX.asState(),
+            oppShakeX = oppShakeX.asState(),
+            myPopupText = myPopupText,
+            oppPopupText = oppPopupText,
+            modifier =
+              Modifier.fillMaxWidth()
+                .then(if (needsOuterScroll) Modifier.height(232.dp) else Modifier.weight(1f))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+          )
+
+          Spacer(Modifier.height(4.dp))
+
+          PvpBattleInfoPanel(
+            battleLog = room.battleLog,
+            modifier =
+              Modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(horizontal = 12.dp),
+          )
+
+          Spacer(Modifier.height(8.dp))
+
+          Surface(
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth(),
           ) {
-            when {
-              room.status == PvpBattleStatus.FINISHED -> {
-                PvpOutcomePanel(
-                  iWon = room.winnerUid == currentUid,
-                  opponentName = room.opponentName(currentUid),
-                  onBackToLobby = onBackToLobby,
-                  onExit = onExit,
-                )
-              }
-              room.status == PvpBattleStatus.CANCELLED -> {
-                Column(
-                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                  verticalArrangement = Arrangement.spacedBy(10.dp),
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                  Text("This room was cancelled.", style = MaterialTheme.typography.titleMedium)
-                  Button(
-                    onClick = onBackToLobby,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier =
-                      Modifier.fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pvp_cancelled_back_button"),
-                  ) {
-                    Text("Back to Lobby", fontWeight = FontWeight.Bold)
-                  }
-                }
-              }
-              iNeedSwitch -> {
-                PvpTeamSwitchPanel(
-                  team = myTeam,
-                  activeIndex = myActiveIdx,
-                  forced = true,
-                  onSelect = onSubmitSwitch,
-                  onBack = {},
-                )
-              }
-              oppNeedsSwitch -> {
-                PvpWaitingActionIndicator(
-                  label = "Waiting for ${room.opponentName(currentUid)} to send out next Pokémon…"
-                )
-              }
-              myAction.isNotBlank() -> {
-                PvpWaitingActionIndicator(
-                  label = "Action locked in! Waiting for ${room.opponentName(currentUid)}…"
-                )
-              }
-              subMenu == PvpSubMenu.FIGHT && myActive != null -> {
-                PvpMoveSelectionPanel(
-                  active = myActive,
-                  onSelectMove = { idx ->
-                    onSubmitMove(idx)
-                    subMenu = PvpSubMenu.MAIN
-                  },
-                  onBack = { subMenu = PvpSubMenu.MAIN },
-                )
-              }
-              subMenu == PvpSubMenu.POKEMON -> {
-                PvpTeamSwitchPanel(
-                  team = myTeam,
-                  activeIndex = myActiveIdx,
-                  forced = false,
-                  onSelect = { idx ->
-                    onSubmitSwitch(idx)
-                    subMenu = PvpSubMenu.MAIN
-                  },
-                  onBack = { subMenu = PvpSubMenu.MAIN },
-                )
-              }
-              else -> {
-                PvpMainCommandPanel(
-                  canSwitch = myTeam.withIndex().any { (idx, s) -> idx != myActiveIdx && !s.isFainted },
-                  onFight = { subMenu = PvpSubMenu.FIGHT },
-                  onPokemon = { subMenu = PvpSubMenu.POKEMON },
-                  onForfeit = onRequestForfeit,
-                )
-              }
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                  )
+                  .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)
+            ) {
+              commandDeckContent()
             }
           }
         }

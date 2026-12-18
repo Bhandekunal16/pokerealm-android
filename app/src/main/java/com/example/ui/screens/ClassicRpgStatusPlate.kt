@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -116,9 +118,10 @@ internal fun ClassicRpgStatusPlate(
         )
       }
       Spacer(modifier = Modifier.height(3.dp))
-      Row(
+      @OptIn(ExperimentalLayoutApi::class)
+      FlowRow(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         TypeBadge(primaryType)
         secondaryType?.let { TypeBadge(it) }

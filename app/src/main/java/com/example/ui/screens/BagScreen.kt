@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.InventoryItem
@@ -88,17 +92,21 @@ fun BagScreen(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column {
+          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
               text = stringResource(R.string.bag_title),
               style = MaterialTheme.typography.headlineMedium,
               color = MaterialTheme.colorScheme.onBackground,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
             Text(
               text = "PokéCoins: $trainerCoins",
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
               color = adaptiveAccent(GoldenCompass),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
           Button(
@@ -106,7 +114,12 @@ fun BagScreen(
             colors = ButtonDefaults.buttonColors(containerColor = SapphireSky),
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bag_open_mart_button"),
           ) {
-            Text(stringResource(R.string.bag_mart_cta))
+            Text(
+              text = stringResource(R.string.bag_mart_cta),
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -167,6 +180,7 @@ fun BagScreen(
                 else stringResource(R.string.bag_empty_category_title),
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
+              textAlign = TextAlign.Center,
             )
             Text(
               text =
@@ -174,14 +188,19 @@ fun BagScreen(
                 else stringResource(R.string.bag_empty_category_body),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
               if (selectedCategory != null) {
                 OutlinedButton(
                   onClick = { selectedCategory = null },
                   modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bag_show_all_button"),
                 ) {
-                  Text(stringResource(R.string.bag_show_all))
+                  Text(stringResource(R.string.bag_show_all), maxLines = 1, softWrap = false)
                 }
               }
               Button(
@@ -191,7 +210,7 @@ fun BagScreen(
               ) {
                 Icon(Icons.Filled.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.bag_open_mart))
+                Text(stringResource(R.string.bag_open_mart), maxLines = 1, softWrap = false)
               }
             }
           }
@@ -216,7 +235,13 @@ fun BagScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(item.name, style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+              )
               Surface(
                 shape = RoundedCornerShape(50),
                 color = CrimsonOrb.copy(alpha = 0.16f),
@@ -225,6 +250,7 @@ fun BagScreen(
                   text = "x${item.quantity}",
                   style = MaterialTheme.typography.labelSmall,
                   color = CrimsonOrb,
+                  maxLines = 1,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
               }

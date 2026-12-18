@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.BattleOutcome
@@ -65,14 +66,16 @@ internal fun BattleOpponentSection(
   ballBounce: State<Float>,
   showEnemyDamagePopup: Boolean,
   showEffectivenessBadge: Boolean,
+  spriteBoxSize: Dp = 132.dp,
 ) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
+        modifier = Modifier.weight(1f, fill = false),
         shape = RoundedCornerShape(50),
         color = Color.Black.copy(alpha = 0.62f),
         border = BorderStroke(1.dp, GoldenCompass.copy(alpha = 0.45f)),
@@ -137,11 +140,11 @@ internal fun BattleOpponentSection(
       Spacer(modifier = Modifier.width(10.dp))
 
       Box(
-        modifier = Modifier.size(132.dp),
+        modifier = Modifier.size(spriteBoxSize),
         contentAlignment = Alignment.Center,
       ) {
         Canvas(
-          modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(width = 96.dp, height = 22.dp)
+          modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = spriteBoxSize * 0.72f, height = spriteBoxSize * 0.17f)
         ) {
           drawOval(color = Color.Black.copy(alpha = 0.36f))
         }
@@ -159,7 +162,7 @@ internal fun BattleOpponentSection(
           if (battle.isThrowingBall) {
             Box(
               modifier =
-                Modifier.size(56.dp)
+                Modifier.size((spriteBoxSize * 0.42f).coerceAtLeast(42.dp))
                   .offset { IntOffset(ballBounce.value.roundToInt(), 0) }
                   .clip(CircleShape)
                   .background(CrimsonOrb),
@@ -169,7 +172,7 @@ internal fun BattleOpponentSection(
                 imageVector = Icons.Filled.CatchingPokemon,
                 contentDescription = "Capturing Poké Ball",
                 tint = Color.White,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size((spriteBoxSize * 0.26f).coerceAtLeast(26.dp)),
               )
             }
           } else if (battle.outcome != BattleOutcome.CAPTURED) {
@@ -177,11 +180,11 @@ internal fun BattleOpponentSection(
               imageUrl = battle.enemySpecies.resolvedArtworkUrl,
               name = battle.enemySpecies.displayName,
               primaryType = battle.enemySpecies.resolvedPrimaryType,
-              size = 116.dp,
+              size = spriteBoxSize * 0.88f,
             )
             Box(
               modifier =
-                Modifier.size(104.dp)
+                Modifier.size(spriteBoxSize * 0.78f)
                   .graphicsLayer {
                     val flash = enemyHitFlash.value
                     alpha = if (flash > 0.05f) (flash * 0.45f).coerceIn(0f, 1f) else 0f
@@ -274,6 +277,7 @@ internal fun BattlePlayerSection(
   playerHitFlash: State<Float>,
   showPlayerDamagePopup: Boolean,
   animatedExp: State<Float>,
+  spriteBoxSize: Dp = 128.dp,
 ) {
   Row(
     modifier = Modifier.fillMaxWidth(),
@@ -281,11 +285,11 @@ internal fun BattlePlayerSection(
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(
-      modifier = Modifier.size(128.dp),
+      modifier = Modifier.size(spriteBoxSize),
       contentAlignment = Alignment.Center,
     ) {
       Canvas(
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = 100.dp, height = 24.dp)
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(width = spriteBoxSize * 0.78f, height = spriteBoxSize * 0.18f)
       ) {
         drawOval(color = Color.Black.copy(alpha = 0.40f))
       }
@@ -304,11 +308,11 @@ internal fun BattlePlayerSection(
           imageUrl = activeMon.artworkUrl,
           name = activeMon.displayName,
           primaryType = activeMon.primaryType,
-          size = 114.dp,
+          size = spriteBoxSize * 0.89f,
         )
         Box(
           modifier =
-            Modifier.size(100.dp)
+            Modifier.size(spriteBoxSize * 0.78f)
               .graphicsLayer {
                 val flash = playerHitFlash.value
                 alpha = if (flash > 0.05f) (flash * 0.4f).coerceIn(0f, 1f) else 0f

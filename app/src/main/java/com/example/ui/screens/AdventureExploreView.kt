@@ -14,24 +14,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,9 +47,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.model.AdventureLocation
 import com.example.domain.model.AdventureTileType
 import com.example.domain.model.ExplorationProgress
@@ -64,6 +64,7 @@ import com.example.domain.world.NpcAvailability
 import com.example.ui.components.ContextualActionCluster
 import com.example.ui.components.FloatingCompassToggleButton
 import com.example.ui.components.FloatingHudColors
+import com.example.ui.components.FloatingMapControlsRow
 import com.example.ui.components.FloatingMiniMapCard
 import com.example.ui.components.FloatingQuestCircleButton
 import com.example.ui.components.FloatingSecondaryCircleButton
@@ -71,6 +72,7 @@ import com.example.ui.components.VirtualJoystickPad
 import com.example.ui.components.resolvePrimaryHudAction
 import com.example.ui.theme.CrimsonOrb
 import com.example.ui.theme.DeepNavyBg
+import com.example.ui.theme.EmeraldMeadow
 import com.example.ui.theme.GoldenCompass
 import com.example.ui.theme.VignetteNavy
 import com.example.ui.viewmodel.AdventureViewModel
@@ -131,13 +133,10 @@ fun WorldModeSwitcherBar(
 }
 
 /**
- * Full-viewport Open Adventure screen with PUBG-style floating RPG HUD controls:
- * - Maximized 2.5D pixel-art overworld map (~80–90% of available gameplay area)
- * - Compact collapsible top telemetry strip
- * - Floating bottom-left translucent virtual joystick (continuous 4-way movement)
- * - Floating bottom-right dynamic contextual primary action + secondary actions & Bag shortcut
- * - Floating top-left compass/minimap toggle & top-right map zoom / expand / quick-access controls
+ * Full-viewport Open Adventure screen with responsive floating RPG HUD controls
+ * supporting portrait phones, landscape phones, and tablets with safe cutout insets.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdventureExploreView(
   trainer: TrainerProfile,
@@ -157,6 +156,7 @@ fun AdventureExploreView(
   isOnline: Boolean,
   isSyncing: Boolean,
   immersiveMode: Boolean,
+  hudWindowInsets: WindowInsets = WindowInsets.safeDrawing,
   onMove: (dx: Int, dy: Int) -> Unit,
   onStopMoving: () -> Unit,
   onInteract: () -> Unit,
@@ -168,17 +168,16 @@ fun AdventureExploreView(
   onOpenMart: () -> Unit,
   onOpenSettings: () -> Unit,
   onToggleImmersive: () -> Unit,
+  onSwitchWorldMode: (() -> Unit)? = null,
   onOpenBag: () -> Unit = {},
   onOpenPvpBattle: () -> Unit = {},
 ) {
-  val leadPokemon = remember(party) { party.firstOrNull { !it.isFainted } ?: party.firstOrNull() }
   val envAccent = remember(location.environment) { environmentAccentColor(location.environment) }
 
   var targetZoom by rememberSaveable { mutableFloatStateOf(1.0f) }
   var showMiniMap by rememberSaveable { mutableStateOf(false) }
   var showHudTools by rememberSaveable { mutableStateOf(false) }
 
-  // Determine proximity to tall grass so "Search Wild Area" appears only when contextually relevant
   val isStandingInGrass =
     remember(location.id, progress.playerX, progress.playerY) {
       val row = location.grid.getOrNull(progress.playerY)
@@ -202,82 +201,68 @@ fun AdventureExploreView(
       )
     }
 
-  // Show secondary Search button only when player is near/in tall grass and primary isn't already Search
   val showSecondarySearch =
     !primaryAction.triggersSearchWild && (isStandingInGrass || isAdjacentToGrass)
 
-  Column(
-    modifier =
-      Modifier.fillMaxSize()
-        .background(DeepNavyBg)
-        .padding(horizontal = 6.dp, vertical = 2.dp),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    AnimatedVisibility(
-      visible = !immersiveMode,
-      enter = expandVertically() + fadeIn(),
-      exit = shrinkVertically() + fadeOut(),
-    ) {
-      CompactAdventureTopBar(
-        location = location,
-        envAccent = envAccent,
-        totalLocationsCount = totalLocationsCount,
-        progress = progress,
-        timeOfDay = timeOfDay,
-        clockState = clockState,
-        leadPokemon = leadPokemon,
-        coins = trainer.coins,
-        isOnline = isOnline,
-        isSyncing = isSyncing,
-        onRefreshClock = onRefreshClock,
-      )
-    }
+  BoxWithConstraints(modifier = Modifier.fillMaxSize().background(DeepNavyBg)) {
+    val isCompactHeight = maxHeight < 440.dp
+    val isCompactWidth = maxWidth < 360.dp
 
-    BoxWithConstraints(
+    val joystickSize =
+      when {
+        isCompactWidth -> 92.dp
+        isCompactHeight -> 98.dp
+        maxWidth < 500.dp -> 108.dp
+        else -> 122.dp
+      }
+    val primaryButtonSize = if (isCompactWidth || isCompactHeight) 62.dp else 72.dp
+    val hudPad = 8.dp
+    val controlCornerPad = 8.dp
+
+    AdventureTileGridCanvas(
+      location = location,
+      progress = progress,
+      timeOfDay = timeOfDay,
+      npcAvailabilityById = npcAvailabilityById,
+      characterState = characterState,
+      nearbyInteraction = nearbyInteraction,
+      openingChest = openingChest,
+      onTapTile = onTapTile,
+      modifier = Modifier.fillMaxSize(),
+      externalZoom = targetZoom,
+      showBuiltInZoomToggle = false,
+      preserveSquareTiles = true,
+      fillViewport = false,
+      fullBleed = true,
+    )
+
+    Box(
       modifier =
-        Modifier.weight(1f)
-          .fillMaxSize()
-          .padding(bottom = 2.dp),
-    ) {
-      val joystickSize = if (maxWidth < 360.dp) 108.dp else 124.dp
-
-      AdventureTileGridCanvas(
-        location = location,
-        progress = progress,
-        timeOfDay = timeOfDay,
-        npcAvailabilityById = npcAvailabilityById,
-        characterState = characterState,
-        nearbyInteraction = nearbyInteraction,
-        openingChest = openingChest,
-        onTapTile = onTapTile,
-        modifier = Modifier.fillMaxSize(),
-        externalZoom = targetZoom,
-        showBuiltInZoomToggle = false,
-        preserveSquareTiles = true,
-      )
-
-      Box(
-        modifier =
-          Modifier.align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 96.dp)
-            .background(
-              Brush.verticalGradient(
-                colors = listOf(Color.Transparent, VignetteNavy.copy(alpha = 0.56f)),
-              ),
+        Modifier.align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .defaultMinSize(minHeight = if (isCompactHeight) 76.dp else 96.dp)
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(Color.Transparent, VignetteNavy.copy(alpha = 0.56f)),
             ),
-      )
+          ),
+    )
 
-      // Top-Left: Compact location pill (in immersive mode) + Compass / Minimap toggle
-      Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.Start,
-        modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+    Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(hudWindowInsets)) {
+      val isZoomedIn = targetZoom > 1.05f
+      Row(
+        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(hudPad),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
       ) {
-        if (immersiveMode) {
-          Row(
+        Column(
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalAlignment = Alignment.Start,
+          modifier = Modifier.weight(1f),
+        ) {
+          FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Surface(
               shape = RoundedCornerShape(50),
@@ -300,156 +285,128 @@ fun AdventureExploreView(
               onClick = onRefreshClock,
             )
           }
-        }
 
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.Top,
-        ) {
-          FloatingCompassToggleButton(
-            expanded = showMiniMap,
-            onClick = { showMiniMap = !showMiniMap },
-          )
-
-          AnimatedVisibility(
-            visible = showMiniMap,
-            enter = fadeIn() + scaleIn(initialScale = 0.85f),
-            exit = fadeOut() + scaleOut(targetScale = 0.85f),
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
           ) {
-            FloatingMiniMapCard(
-              location = location,
-              progress = progress,
-              onOpenWorldMap = onOpenWorldMap,
+            FloatingCompassToggleButton(
+              expanded = showMiniMap,
+              onClick = { showMiniMap = !showMiniMap },
             )
-          }
-        }
-      }
 
-      // Top-Right: Floating Map Controls (Zoom, Expand/Collapse, Quick Menu)
-      val isZoomedIn = targetZoom > 1.05f
-      Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.End,
-        modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-      ) {
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Surface(
-            onClick = { targetZoom = if (isZoomedIn) 1.0f else 1.35f },
-            shape = RoundedCornerShape(50),
-            color = FloatingHudColors.NavyGlass,
-            border = BorderStroke(1.2.dp, FloatingHudColors.NavyBorder),
-            shadowElevation = 3.dp,
-            modifier = Modifier.minimumInteractiveComponentSize().testTag("adv_camera_zoom_toggle"),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            AnimatedVisibility(
+              visible = showMiniMap,
+              enter = fadeIn() + scaleIn(initialScale = 0.85f),
+              exit = fadeOut() + scaleOut(targetScale = 0.85f),
             ) {
-              Icon(
-                imageVector = if (isZoomedIn) Icons.Filled.ZoomOut else Icons.Filled.ZoomIn,
-                contentDescription = if (isZoomedIn) "Zoom out to full map" else "Zoom in RPG camera",
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-              )
-              Text(
-                text = if (isZoomedIn) "1.4×" else "1.0×",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
+              FloatingMiniMapCard(
+                location = location,
+                progress = progress,
+                onOpenWorldMap = onOpenWorldMap,
               )
             }
           }
-
-          FloatingSecondaryCircleButton(
-            icon = if (immersiveMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-            contentDescription = if (immersiveMode) "Collapse map HUD" else "Expand map",
-            tag = "adv_immersive_toggle",
-            containerColor = FloatingHudColors.NavyGlass,
-            borderColor = FloatingHudColors.NavyBorder,
-            onClick = onToggleImmersive,
-          )
-
-          FloatingSecondaryCircleButton(
-            icon = if (showHudTools) Icons.Filled.Close else Icons.Filled.MoreVert,
-            contentDescription = if (showHudTools) "Hide map tools" else "More map tools",
-            tag = "adv_hud_menu_toggle",
-            tint = if (hasClaimableQuest && !showHudTools) GoldenCompass else Color.White,
-            containerColor = FloatingHudColors.NavyGlass,
-            borderColor =
-              if (hasClaimableQuest && !showHudTools) GoldenCompass.copy(alpha = 0.72f)
-              else FloatingHudColors.NavyBorder,
-            showAlertDot = hasClaimableQuest && !showHudTools,
-            onClick = { showHudTools = !showHudTools },
-          )
         }
 
-        AnimatedVisibility(
-          visible = showHudTools,
-          enter = expandVertically() + fadeIn(),
-          exit = shrinkVertically() + fadeOut(),
+        Column(
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalAlignment = Alignment.End,
         ) {
-          Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.End,
+          FloatingMapControlsRow(
+            isZoomedIn = isZoomedIn,
+            zoomTag = "adv_camera_zoom_toggle",
+            onToggleZoom = { targetZoom = if (isZoomedIn) 1.0f else 1.35f },
+            immersiveMode = immersiveMode,
+            immersiveTag = "adv_immersive_toggle",
+            onToggleImmersive = onToggleImmersive,
+            showTools = showHudTools,
+            menuTag = "adv_hud_menu_toggle",
+            menuClosedDesc = "More map tools",
+            menuOpenDesc = "Hide map tools",
+            showMenuAlertDot = hasClaimableQuest,
+            onToggleTools = { showHudTools = !showHudTools },
+          )
+
+          AnimatedVisibility(
+            visible = showHudTools,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
           ) {
-            FloatingSecondaryCircleButton(
-              icon = Icons.Filled.Map,
-              contentDescription = "Open world map",
-              tag = "adventure_map_button",
-              containerColor = FloatingHudColors.NavyGlass,
-              borderColor = FloatingHudColors.NavyBorder,
-              onClick = {
-                showHudTools = false
-                onOpenWorldMap()
-              },
-            )
+            Column(
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+              horizontalAlignment = Alignment.End,
+            ) {
+              FloatingSecondaryCircleButton(
+                icon = Icons.Filled.Map,
+                contentDescription = "Open world map",
+                tag = "adventure_map_button",
+                containerColor = FloatingHudColors.NavyGlass,
+                borderColor = FloatingHudColors.NavyBorder,
+                onClick = {
+                  showHudTools = false
+                  onOpenWorldMap()
+                },
+              )
 
-            FloatingQuestCircleButton(
-              hasClaimableQuest = hasClaimableQuest,
-              onClick = {
-                showHudTools = false
-                onOpenQuestLog()
-              },
-            )
+              FloatingQuestCircleButton(
+                hasClaimableQuest = hasClaimableQuest,
+                onClick = {
+                  showHudTools = false
+                  onOpenQuestLog()
+                },
+              )
 
-            FloatingSecondaryCircleButton(
-              icon = Icons.Filled.SportsEsports,
-              contentDescription = "2-Device PvP Battle",
-              tag = "adventure_pvp_button",
-              tint = CrimsonOrb,
-              containerColor = FloatingHudColors.NavyGlass,
-              borderColor = FloatingHudColors.NavyBorder,
-              onClick = {
-                showHudTools = false
-                onOpenPvpBattle()
-              },
-            )
+              FloatingSecondaryCircleButton(
+                icon = Icons.Filled.SportsEsports,
+                contentDescription = "2-Device PvP Battle",
+                tag = "adventure_pvp_button",
+                tint = CrimsonOrb,
+                containerColor = FloatingHudColors.NavyGlass,
+                borderColor = FloatingHudColors.NavyBorder,
+                onClick = {
+                  showHudTools = false
+                  onOpenPvpBattle()
+                },
+              )
 
-            FloatingSecondaryCircleButton(
-              icon = Icons.Filled.Settings,
-              contentDescription = "Settings",
-              tag = "adv_settings_button",
-              containerColor = FloatingHudColors.NavyGlass,
-              borderColor = FloatingHudColors.NavyBorder,
-              onClick = {
-                showHudTools = false
-                onOpenSettings()
-              },
-            )
+              if (onSwitchWorldMode != null) {
+                FloatingSecondaryCircleButton(
+                  icon = Icons.Filled.SwapHoriz,
+                  contentDescription = stringResource(R.string.world_mode_switch_classic),
+                  tag = "adv_switch_mode_button",
+                  tint = EmeraldMeadow,
+                  containerColor = FloatingHudColors.NavyGlass,
+                  borderColor = FloatingHudColors.NavyBorder,
+                  onClick = {
+                    showHudTools = false
+                    onSwitchWorldMode()
+                  },
+                )
+              }
+
+              FloatingSecondaryCircleButton(
+                icon = Icons.Filled.Settings,
+                contentDescription = "Settings",
+                tag = "adv_settings_button",
+                containerColor = FloatingHudColors.NavyGlass,
+                borderColor = FloatingHudColors.NavyBorder,
+                onClick = {
+                  showHudTools = false
+                  onOpenSettings()
+                },
+              )
+            }
           }
         }
       }
 
       val unavailableHint = nearbyInteraction?.takeIf { !it.isAvailable }?.unavailableReason
-      androidx.compose.animation.AnimatedVisibility(
+      AnimatedVisibility(
         visible = !unavailableHint.isNullOrBlank(),
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
       ) {
         Surface(
           shape = RoundedCornerShape(50),
@@ -471,14 +428,13 @@ fun AdventureExploreView(
         onStep = onMove,
         onRelease = onStopMoving,
         outerSize = joystickSize,
-        modifier =
-          Modifier.align(Alignment.BottomStart)
-            .padding(start = 12.dp, bottom = 12.dp),
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = controlCornerPad, bottom = controlCornerPad),
       )
 
       ContextualActionCluster(
         primarySpec = primaryAction,
         showSecondarySearch = showSecondarySearch,
+        primaryButtonSize = primaryButtonSize,
         onPrimaryClick = {
           when {
             primaryAction.triggersSearchWild -> onSearchArea()
@@ -488,9 +444,7 @@ fun AdventureExploreView(
         },
         onSearchClick = onSearchArea,
         onOpenBag = onOpenBag,
-        modifier =
-          Modifier.align(Alignment.BottomEnd)
-            .padding(end = 12.dp, bottom = 12.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = controlCornerPad, bottom = controlCornerPad),
       )
     }
   }

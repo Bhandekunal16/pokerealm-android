@@ -15,8 +15,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -201,4 +207,80 @@ fun FloatingQuestCircleButton(
     onClick = onClick,
     modifier = modifier,
   )
+}
+
+/**
+ * Shared top-right floating overworld control row: Zoom, Fullscreen HUD, and Tools menu.
+ */
+@Composable
+fun FloatingMapControlsRow(
+  isZoomedIn: Boolean,
+  zoomTag: String,
+  onToggleZoom: () -> Unit,
+  immersiveMode: Boolean,
+  immersiveTag: String,
+  onToggleImmersive: () -> Unit,
+  showTools: Boolean,
+  menuTag: String,
+  menuClosedDesc: String,
+  menuOpenDesc: String,
+  showMenuAlertDot: Boolean,
+  onToggleTools: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    modifier = modifier,
+  ) {
+    Surface(
+      onClick = onToggleZoom,
+      shape = RoundedCornerShape(50),
+      color = FloatingHudColors.NavyGlass,
+      border = BorderStroke(1.2.dp, FloatingHudColors.NavyBorder),
+      shadowElevation = 3.dp,
+      modifier = Modifier.minimumInteractiveComponentSize().testTag(zoomTag),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      ) {
+        Icon(
+          imageVector = if (isZoomedIn) Icons.Filled.ZoomOut else Icons.Filled.ZoomIn,
+          contentDescription = if (isZoomedIn) "Zoom out to full map" else "Zoom in RPG camera",
+          tint = Color.White,
+          modifier = Modifier.size(16.dp),
+        )
+        Text(
+          text = if (isZoomedIn) "1.4×" else "1.0×",
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = FontWeight.Bold,
+          color = Color.White,
+        )
+      }
+    }
+
+    FloatingSecondaryCircleButton(
+      icon = if (immersiveMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+      contentDescription = if (immersiveMode) "Collapse map HUD" else "Expand map",
+      tag = immersiveTag,
+      containerColor = FloatingHudColors.NavyGlass,
+      borderColor = FloatingHudColors.NavyBorder,
+      onClick = onToggleImmersive,
+    )
+
+    FloatingSecondaryCircleButton(
+      icon = if (showTools) Icons.Filled.Close else Icons.Filled.MoreVert,
+      contentDescription = if (showTools) menuOpenDesc else menuClosedDesc,
+      tag = menuTag,
+      tint = if (showMenuAlertDot && !showTools) GoldenCompass else Color.White,
+      containerColor = FloatingHudColors.NavyGlass,
+      borderColor =
+        if (showMenuAlertDot && !showTools) GoldenCompass.copy(alpha = 0.72f)
+        else FloatingHudColors.NavyBorder,
+      showAlertDot = showMenuAlertDot && !showTools,
+      onClick = onToggleTools,
+    )
+  }
 }

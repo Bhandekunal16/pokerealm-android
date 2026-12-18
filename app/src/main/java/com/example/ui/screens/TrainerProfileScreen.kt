@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.AuthSessionState
@@ -154,17 +155,25 @@ fun TrainerProfileScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
               Text(
                 text = stringResource(R.string.trainer_card_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = adaptiveAccent(GoldenCompass),
+                maxLines = 1,
               )
-              Text(trainer.name, style = MaterialTheme.typography.headlineLarge)
+              Text(
+                text = trainer.name,
+                style = MaterialTheme.typography.headlineLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
               Text(
                 text = "Badges: ${trainer.badges} / 4 • Coins: ${trainer.coins}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
             IconButton(
@@ -212,6 +221,7 @@ fun TrainerProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
+            val btnPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
             Button(
               onClick = {
                 ShareHelper.shareText(
@@ -221,20 +231,32 @@ fun TrainerProfileScreen(
                     "Trainer ${trainer.name} in PokéRealm: ${trainer.badges}/4 Regional Badges, $totalOwned Pokémon collected, ${trainer.battlesWon} battles won!",
                 )
               },
+              contentPadding = btnPadding,
               modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("share_trainer_button"),
               colors = ButtonDefaults.buttonColors(containerColor = SapphireSky),
             ) {
               Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(6.dp))
-              Text(stringResource(R.string.trainer_share_card))
+              Text(
+                text = stringResource(R.string.trainer_share_card),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
             }
             OutlinedButton(
               onClick = onSaveGame,
+              contentPadding = btnPadding,
               modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("manual_save_button"),
             ) {
               Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(6.dp))
-              Text(stringResource(R.string.trainer_save_game))
+              Text(
+                text = stringResource(R.string.trainer_save_game),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
             }
           }
         }

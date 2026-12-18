@@ -77,6 +77,8 @@ fun AdventureTileGridCanvas(
   externalZoom: Float? = null,
   showBuiltInZoomToggle: Boolean = true,
   preserveSquareTiles: Boolean = false,
+  fillViewport: Boolean = false,
+  fullBleed: Boolean = false,
 ) {
   val rows = location.grid.size
   val cols = location.grid.firstOrNull()?.size ?: 10
@@ -146,9 +148,9 @@ fun AdventureTileGridCanvas(
   }
 
   Card(
-    shape = RoundedCornerShape(16.dp),
-    border = BorderStroke(1.5.dp, borderColor),
-    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    shape = RoundedCornerShape(if (fullBleed) 0.dp else 16.dp),
+    border = if (fullBleed) null else BorderStroke(1.5.dp, borderColor),
+    elevation = CardDefaults.cardElevation(defaultElevation = if (fullBleed) 0.dp else 3.dp),
     modifier = modifier,
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -156,7 +158,7 @@ fun AdventureTileGridCanvas(
         modifier =
           Modifier.fillMaxSize()
             .testTag("adventure_map_canvas")
-            .pointerInput(rows, cols, preserveSquareTiles) {
+            .pointerInput(rows, cols, preserveSquareTiles, fillViewport) {
               detectTapGestures { offset ->
                 val cam =
                   computeOverworldCamera(
@@ -168,6 +170,7 @@ fun AdventureTileGridCanvas(
                     focusY = animPlayerYState.value,
                     zoom = animZoomState.value,
                     preserveSquareTiles = preserveSquareTiles,
+                    fillViewport = fillViewport,
                   )
                 val (tx, ty) = cam.screenToTile(offset.x, offset.y, cols, rows)
                 latestOnTapTile(tx, ty)
@@ -193,6 +196,7 @@ fun AdventureTileGridCanvas(
             focusY = animPlayerY,
             zoom = animZoom,
             preserveSquareTiles = preserveSquareTiles,
+            fillViewport = fillViewport,
           )
         drawAdventurePixelOverworld(
           location = location,

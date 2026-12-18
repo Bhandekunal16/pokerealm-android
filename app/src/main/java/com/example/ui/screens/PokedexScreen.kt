@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -117,8 +119,11 @@ fun PokedexScreen(
         "${catalogSyncState.syncedListCount}"
       }
 
+    val gridCardMinWidth = if (maxWidth < 360.dp) 132.dp else 152.dp
+    val horizontalPad = if (maxWidth < 360.dp) 12.dp else 16.dp
+
     Row(
-      modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+      modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad, vertical = 10.dp),
       horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Column(
@@ -128,12 +133,13 @@ fun PokedexScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Column(modifier = Modifier.widthIn(max = 760.dp).fillMaxSize()) {
-          Row(
+          @OptIn(ExperimentalLayoutApi::class)
+          FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.widthIn(min = 180.dp)) {
               Text(
                 text = stringResource(R.string.pokedex_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -146,7 +152,6 @@ fun PokedexScreen(
                 overflow = TextOverflow.Ellipsis,
               )
             }
-            Spacer(modifier = Modifier.width(8.dp))
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -175,6 +180,7 @@ fun PokedexScreen(
                   style = MaterialTheme.typography.labelLarge,
                   maxLines = 1,
                   softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
             }
@@ -355,7 +361,7 @@ fun PokedexScreen(
             }
             else -> {
               LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 152.dp),
+                columns = GridCells.Adaptive(minSize = gridCardMinWidth),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize().testTag("pokedex_grid"),

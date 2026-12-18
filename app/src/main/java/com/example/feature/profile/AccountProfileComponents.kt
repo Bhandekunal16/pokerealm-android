@@ -3,6 +3,7 @@ package com.example.feature.profile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -82,7 +83,7 @@ fun AccountManagementCard(
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).padding(end = 8.dp),
             ) {
               Icon(
                 imageVector = Icons.Filled.VerifiedUser,
@@ -116,9 +117,11 @@ fun AccountManagementCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
+            val actionPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             Button(
               onClick = onSyncNow,
               enabled = !isBusy && isOnline && syncStatus !is CloudSyncStatus.Syncing,
+              contentPadding = actionPadding,
               modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("cloud_sync_now_button"),
               colors = ButtonDefaults.buttonColors(containerColor = SapphireSky),
             ) {
@@ -132,11 +135,12 @@ fun AccountManagementCard(
                 Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp))
               }
               Spacer(modifier = Modifier.width(6.dp))
-              Text("Cloud Sync", maxLines = 1, softWrap = false)
+              Text("Cloud Sync", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
               onClick = onRequestLogout,
               enabled = !isBusy,
+              contentPadding = actionPadding,
               modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("logout_button"),
             ) {
               Icon(
@@ -145,7 +149,7 @@ fun AccountManagementCard(
                 modifier = Modifier.size(16.dp),
               )
               Spacer(modifier = Modifier.width(6.dp))
-              Text("Sign Out", maxLines = 1, softWrap = false)
+              Text("Sign Out", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
           }
 
@@ -248,7 +252,7 @@ private fun SyncBadge(syncStatus: CloudSyncStatus, isOnline: Boolean) {
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       Icon(icon, contentDescription = null, tint = inkTint, modifier = Modifier.size(14.dp))
-      Text(label, style = MaterialTheme.typography.labelSmall, color = inkTint)
+      Text(label, style = MaterialTheme.typography.labelSmall, color = inkTint, maxLines = 1)
     }
   }
 }

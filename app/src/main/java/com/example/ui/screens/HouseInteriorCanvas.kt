@@ -1,5 +1,40 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bed
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -8,10 +43,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.example.ui.components.NatureBiome
 import com.example.ui.theme.CrimsonOrb
 import com.example.ui.theme.EmeraldMeadow
 import com.example.ui.theme.GoldenCompass
+import com.example.ui.theme.adaptiveAccent
 
 internal fun DrawScope.drawInteriorFloorAndWalls(
   roomGrid: List<String>,
@@ -157,6 +197,107 @@ internal fun DrawScope.drawInteriorFurniture(
           cornerRadius = CornerRadius(6f, 6f),
           style = Stroke(2.8f),
         )
+      }
+    }
+  }
+}
+
+@Composable
+internal fun HouseDialogueCard(dialogueNote: String) {
+  Card(
+    shape = MaterialTheme.shapes.large,
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, GoldenCompass.copy(alpha = 0.45f)),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Text(
+      text = dialogueNote,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurface,
+      modifier = Modifier.padding(12.dp),
+    )
+  }
+}
+
+@Composable
+internal fun HouseControlsPanel(
+  nearbyLabel: String?,
+  nearbyEnabled: Boolean,
+  narrow: Boolean,
+  onMove: (Int, Int) -> Unit,
+  onRelease: () -> Unit,
+  onInteract: () -> Unit,
+  onRest: () -> Unit,
+  onExit: () -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(if (narrow) 2.dp else 4.dp),
+    ) {
+      HoldableDPadButton(Icons.Filled.KeyboardArrowUp, "Up", "house_dpad_up", { onMove(0, -1) }, onRelease)
+      Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 2.dp else 4.dp)) {
+        HoldableDPadButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Left", "house_dpad_left", { onMove(-1, 0) }, onRelease)
+        Box(
+          modifier = Modifier.size(if (narrow) 44.dp else 50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Filled.Home, contentDescription = null, tint = adaptiveAccent(GoldenCompass), modifier = Modifier.size(20.dp))
+        }
+        HoldableDPadButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Right", "house_dpad_right", { onMove(1, 0) }, onRelease)
+      }
+      HoldableDPadButton(Icons.Filled.KeyboardArrowDown, "Down", "house_dpad_down", { onMove(0, 1) }, onRelease)
+    }
+
+    Column(
+      modifier = Modifier.weight(1f).padding(start = if (narrow) 10.dp else 16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Button(
+        onClick = onInteract,
+        enabled = nearbyEnabled,
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("house_interact_button"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shape = MaterialTheme.shapes.medium,
+        colors = ButtonDefaults.buttonColors(containerColor = CrimsonOrb),
+      ) {
+        Icon(Icons.Filled.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = nearbyLabel ?: "Interact",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      Button(
+        onClick = onRest,
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("house_rest_button"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shape = MaterialTheme.shapes.medium,
+        colors = ButtonDefaults.buttonColors(containerColor = EmeraldMeadow, contentColor = Color(0xFF06201D)),
+      ) {
+        Icon(Icons.Filled.Bed, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Rest & Heal", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      }
+
+      OutlinedButton(
+        onClick = onExit,
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("house_exit_button"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shape = MaterialTheme.shapes.medium,
+      ) {
+        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Exit House", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
     }
   }

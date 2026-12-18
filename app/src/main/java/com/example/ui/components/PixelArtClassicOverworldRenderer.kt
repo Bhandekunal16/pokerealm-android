@@ -2,8 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import com.example.domain.model.TileType
 import com.example.domain.model.WorldZone
@@ -57,6 +59,37 @@ fun DrawScope.drawClassicPixelOverworld(
 
   clipRect {
     drawRect(Color(terrain.palette.grassDeep), size = size)
+    val worldW = cols * tileW
+    val worldH = rows * tileH
+    if (camera.offsetX > 1f) {
+      drawRect(
+        brush =
+          Brush.horizontalGradient(
+            colors = listOf(Color(0xFF070D19).copy(alpha = 0.65f), Color.Transparent),
+            startX = 0f,
+            endX = camera.offsetX,
+          ),
+        topLeft = Offset.Zero,
+        size = Size(camera.offsetX, size.height),
+      )
+      val rightStart = camera.offsetX + worldW
+      drawRect(
+        brush =
+          Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, Color(0xFF070D19).copy(alpha = 0.65f)),
+            startX = rightStart,
+            endX = size.width,
+          ),
+        topLeft = Offset(rightStart, 0f),
+        size = Size((size.width - rightStart).coerceAtLeast(0f), size.height),
+      )
+      drawRect(
+        color = Color.Black.copy(alpha = 0.45f),
+        topLeft = Offset(camera.offsetX - 2f, camera.offsetY - 2f),
+        size = Size(worldW + 4f, worldH + 4f),
+        style = Stroke(width = 3f),
+      )
+    }
 
     // --- LAYER 1: Ground Terrain ---
     for (y in camera.minRow..camera.maxRow) {

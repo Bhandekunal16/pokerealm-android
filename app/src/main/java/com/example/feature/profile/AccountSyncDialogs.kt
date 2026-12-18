@@ -167,28 +167,29 @@ fun SignOutBackupFailedDialog(
       }
     }
 
-    OutlinedButton(
-      onClick = onSignOutWithoutBackup,
-      shape = RoundedCornerShape(14.dp),
-      border = BorderStroke(1.2.dp, CrimsonOrb.copy(alpha = 0.65f)),
-      modifier =
-        Modifier.fillMaxWidth()
-          .defaultMinSize(minHeight = 48.dp)
-          .testTag("force_signout_without_backup_button"),
-    ) {
-      androidx.compose.material3.Icon(
-        imageVector = Icons.AutoMirrored.Filled.Logout,
-        contentDescription = null,
-        tint = CrimsonOrb,
-        modifier = Modifier.size(18.dp),
-      )
-      Spacer(modifier = Modifier.width(8.dp))
-      Text(
-        text = "Sign Out Without Backup (Deletes Local Save)",
-        color = CrimsonOrb,
-        fontWeight = FontWeight.Bold,
-      )
-    }
+      OutlinedButton(
+        onClick = onSignOutWithoutBackup,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.2.dp, CrimsonOrb.copy(alpha = 0.65f)),
+        modifier =
+          Modifier.fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("force_signout_without_backup_button"),
+      ) {
+        androidx.compose.material3.Icon(
+          imageVector = Icons.AutoMirrored.Filled.Logout,
+          contentDescription = null,
+          tint = CrimsonOrb,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = "Sign Out Without Backup (Deletes Local Save)",
+          color = CrimsonOrb,
+          fontWeight = FontWeight.Bold,
+          maxLines = 2,
+        )
+      }
   }
 }
 

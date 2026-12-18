@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.AdventureQuest
@@ -105,7 +108,11 @@ fun AdventureQuestLogScreen(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           IconButton(
             onClick = onBack,
             modifier = Modifier.minimumInteractiveComponentSize().testTag("quests_back_button"),
@@ -113,11 +120,18 @@ fun AdventureQuestLogScreen(
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Explore")
           }
           Column {
-            Text(stringResource(R.string.quests_title), style = MaterialTheme.typography.titleLarge)
             Text(
-              stringResource(R.string.quests_subtitle),
+              text = stringResource(R.string.quests_title),
+              style = MaterialTheme.typography.titleLarge,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = stringResource(R.string.quests_subtitle),
               style = MaterialTheme.typography.bodySmall,
               color = goldText,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
@@ -129,9 +143,11 @@ fun AdventureQuestLogScreen(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(14.dp),
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
           horizontalArrangement = Arrangement.SpaceEvenly,
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           AtlasStatPill("Regions", "${progress.discoveredLocationIds.size}/$locationsCount", EmeraldMeadow)
           AtlasStatPill("Puzzles", "${progress.solvedPuzzleIds.size}", SapphireSky)
@@ -148,8 +164,8 @@ fun AdventureQuestLogScreen(
           FilterChip(
             selected = selectedTab == tab,
             onClick = { selectedTab = tab },
-            label = { Text(tab.label) },
-            modifier = Modifier.testTag("quest_tab_${tab.name.lowercase()}"),
+            label = { Text(tab.label, maxLines = 1) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("quest_tab_${tab.name.lowercase()}"),
           )
         }
       }
@@ -246,7 +262,11 @@ fun AdventureQuestLogScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                  modifier = Modifier.weight(1f).padding(end = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                   Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = goldText, modifier = Modifier.size(14.dp))
                   Text(
                     text =
@@ -256,6 +276,8 @@ fun AdventureQuestLogScreen(
                         } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
                     color = goldText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                   )
                 }
 

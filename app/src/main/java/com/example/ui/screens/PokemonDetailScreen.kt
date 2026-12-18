@@ -5,7 +5,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -129,44 +132,50 @@ fun PokemonDetailScreen(
         }
       }
 
-      Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = typeColor.copy(alpha = 0.12f)),
-        border = BorderStroke(1.dp, typeColor.copy(alpha = 0.45f)),
-      ) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(18.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
+      BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val compactArt = maxWidth < 340.dp
+        Card(
+          shape = MaterialTheme.shapes.extraLarge,
+          colors = CardDefaults.cardColors(containerColor = typeColor.copy(alpha = 0.12f)),
+          border = BorderStroke(1.dp, typeColor.copy(alpha = 0.45f)),
         ) {
-          PokemonArtwork(
-            imageUrl = species.resolvedArtworkUrl,
-            name = species.displayName,
-            primaryType = primaryType,
-            size = 156.dp,
-          )
-          Spacer(modifier = Modifier.height(8.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            species.primaryType?.let { TypeBadge(it) }
-            species.secondaryType?.let { TypeBadge(it) }
-            val (badgeLabel, badgeColor) =
-              when {
-                entry?.caught == true -> "CAUGHT" to EmeraldMeadow
-                entry?.seen == true -> "DISCOVERED" to SapphireSky
-                else -> "CATALOG" to GoldenCompass
-              }
-            Surface(
-              shape = RoundedCornerShape(50),
-              color = badgeColor.copy(alpha = 0.18f),
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(if (compactArt) 14.dp else 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            PokemonArtwork(
+              imageUrl = species.resolvedArtworkUrl,
+              name = species.displayName,
+              primaryType = primaryType,
+              size = if (compactArt) 124.dp else 156.dp,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Text(
-                text = badgeLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = adaptiveAccent(badgeColor),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-              )
+              species.primaryType?.let { TypeBadge(it) }
+              species.secondaryType?.let { TypeBadge(it) }
+              val (badgeLabel, badgeColor) =
+                when {
+                  entry?.caught == true -> "CAUGHT" to EmeraldMeadow
+                  entry?.seen == true -> "DISCOVERED" to SapphireSky
+                  else -> "CATALOG" to GoldenCompass
+                }
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = badgeColor.copy(alpha = 0.18f),
+              ) {
+                Text(
+                  text = badgeLabel,
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = adaptiveAccent(badgeColor),
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+              }
             }
-          }
           Spacer(modifier = Modifier.height(10.dp))
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -197,6 +206,7 @@ fun PokemonDetailScreen(
             )
           }
         }
+      }
       }
 
       Card(
@@ -308,13 +318,19 @@ fun PokemonDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Column(modifier = Modifier.weight(1f)) {
-                  Text(move.name, style = MaterialTheme.typography.titleMedium)
+                  Text(
+                    text = move.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
                   if (move.description.isNotBlank()) {
                     Text(
                       move.description,
                       style = MaterialTheme.typography.bodyMedium,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                       maxLines = 2,
+                      overflow = TextOverflow.Ellipsis,
                     )
                   }
                 }
@@ -325,6 +341,7 @@ fun PokemonDetailScreen(
                     text = "Lv.${move.learnLevel} • PWR ${move.power} • PP ${move.maxPp}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                   )
                 }
               }

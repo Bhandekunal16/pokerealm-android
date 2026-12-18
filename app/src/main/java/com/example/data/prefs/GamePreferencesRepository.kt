@@ -27,7 +27,8 @@ data class GameSettings(
   val audioVolume: Float = 0.65f,
   val hapticsEnabled: Boolean = true,
   val notificationsEnabled: Boolean = true,
-  val immersiveMode: Boolean = false,
+  val immersiveMode: Boolean = true,
+  val sidebarCollapsed: Boolean = false,
   val darkTheme: Boolean = true,
   val isGuestMode: Boolean = false,
   val pendingCloudSync: Boolean = false,
@@ -53,6 +54,7 @@ class GamePreferencesRepository(
     val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
     val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
     val IMMERSIVE_MODE = booleanPreferencesKey("immersive_mode")
+    val SIDEBAR_COLLAPSED = booleanPreferencesKey("sidebar_collapsed")
     val DARK_THEME = booleanPreferencesKey("dark_theme")
     val IS_GUEST_MODE = booleanPreferencesKey("is_guest_mode")
     val PENDING_CLOUD_SYNC = booleanPreferencesKey("pending_cloud_sync")
@@ -72,7 +74,8 @@ class GamePreferencesRepository(
         audioVolume = prefs[Keys.AUDIO_VOLUME] ?: 0.65f,
         hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
         notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
-        immersiveMode = prefs[Keys.IMMERSIVE_MODE] ?: false,
+        immersiveMode = prefs[Keys.IMMERSIVE_MODE] ?: true,
+        sidebarCollapsed = prefs[Keys.SIDEBAR_COLLAPSED] ?: false,
         darkTheme = prefs[Keys.DARK_THEME] ?: true,
         isGuestMode = prefs[Keys.IS_GUEST_MODE] ?: false,
         pendingCloudSync = prefs[Keys.PENDING_CLOUD_SYNC] ?: false,
@@ -109,6 +112,10 @@ class GamePreferencesRepository(
 
   suspend fun setImmersiveMode(enabled: Boolean) {
     dataStore.edit { it[Keys.IMMERSIVE_MODE] = enabled }
+  }
+
+  suspend fun setSidebarCollapsed(collapsed: Boolean) {
+    dataStore.edit { it[Keys.SIDEBAR_COLLAPSED] = collapsed }
   }
 
   suspend fun setDarkTheme(enabled: Boolean) {

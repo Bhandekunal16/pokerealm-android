@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -125,7 +127,11 @@ internal fun PartyPokemonCard(
             }
           }
           Spacer(modifier = Modifier.height(4.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          @OptIn(ExperimentalLayoutApi::class)
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
             TypeBadge(mon.primaryType)
             mon.secondaryType?.let { TypeBadge(it) }
           }
@@ -234,9 +240,9 @@ private fun PartyActionButtonsRow(
   val minSingleRowWidth =
     when (textActionCount) {
       0 -> 104.dp
-      1 -> 196.dp
-      2 -> 268.dp
-      else -> (344 * fontScale).dp
+      1 -> 208.dp
+      2 -> 284.dp
+      else -> (348 * fontScale).dp
     }
 
   BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {

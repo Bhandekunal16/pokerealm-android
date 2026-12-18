@@ -286,6 +286,7 @@ fun ContextualActionCluster(
   onSearchClick: () -> Unit,
   onOpenBag: () -> Unit,
   modifier: Modifier = Modifier,
+  primaryButtonSize: Dp = 72.dp,
 ) {
   val primaryInteractionSource = remember { MutableInteractionSource() }
   val isPrimaryPressed by primaryInteractionSource.collectIsPressedAsState()
@@ -333,7 +334,7 @@ fun ContextualActionCluster(
         contentAlignment = Alignment.Center,
         modifier =
           Modifier.scale(primaryScale)
-            .size(72.dp)
+            .size(primaryButtonSize)
             .clip(CircleShape)
             .background(
               brush =
@@ -375,7 +376,7 @@ fun ContextualActionCluster(
             imageVector = icon,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(30.dp),
+            modifier = Modifier.size((primaryButtonSize * 0.42f).coerceAtLeast(24.dp)),
           )
         }
       }

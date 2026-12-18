@@ -117,4 +117,12 @@
     <string name="quests_title">Adventure Missions &amp; Atlas</string>
     <string name="quests_subtitle">Quests, puzzles, &amp; Legendary Expeditions</string>
     <string name="quests_empty">No quests in this category yet.</string>
+
+    <!-- Landscape Sidebar & Orientation Notice -->
+    <string name="landscape_recommendation_message">Landscape orientation is recommended for the best view.</string>
+    <string name="landscape_recommendation_dismiss">Dismiss orientation recommendation</string>
+    <string name="sidebar_collapse_desc">Collapse navigation sidebar</string>
+    <string name="sidebar_expand_desc">Expand navigation sidebar</string>
+    <string name="world_mode_switch_adventure">Switch to Open Adventure</string>
+    <string name="world_mode_switch_classic">Switch to Classic Story</string>
 </resources>

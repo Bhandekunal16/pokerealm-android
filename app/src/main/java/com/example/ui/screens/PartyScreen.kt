@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -123,11 +125,13 @@ fun PartyScreen(
               text = stringResource(R.string.party_empty_title),
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
+              textAlign = TextAlign.Center,
             )
             Text(
               text = stringResource(R.string.party_empty_body),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
             )
           }
         }
@@ -189,53 +193,132 @@ fun PartyScreen(
           colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
-          Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            PokemonArtwork(
-              imageUrl = mon.artworkUrl,
-              name = mon.displayName,
-              primaryType = mon.primaryType,
-              size = 64.dp,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-              Text("${mon.displayName} • Lv.${mon.level}", style = MaterialTheme.typography.titleMedium)
-              Text(
-                "Caught in ${mon.caughtBiome}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            FilledTonalButton(
-              onClick = { onToggleParty(mon.uid) },
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-              modifier =
-                Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                  .testTag("move_to_party_${mon.uid}"),
-            ) {
-              Text(
-                text = "Add to Party",
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            OutlinedButton(
-              onClick = { onTransferPokemon(mon.uid) },
-              border = BorderStroke(1.dp, CrimsonOrb.copy(alpha = 0.7f)),
-              colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonOrb),
-              contentPadding = PaddingValues(0.dp),
-              modifier = Modifier.size(48.dp).testTag("transfer_storage_${mon.uid}"),
-            ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Filled.Send,
-                contentDescription = "Transfer ${mon.displayName} to Professor",
-                modifier = Modifier.size(18.dp),
-              )
+          BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+            val stackActions = maxWidth < 430.dp
+            if (stackActions) {
+              Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  PokemonArtwork(
+                    imageUrl = mon.artworkUrl,
+                    name = mon.displayName,
+                    primaryType = mon.primaryType,
+                    size = 56.dp,
+                  )
+                  Spacer(modifier = Modifier.width(12.dp))
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = "${mon.displayName} • Lv.${mon.level}",
+                      style = MaterialTheme.typography.titleMedium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = "Caught in ${mon.caughtBiome}",
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  FilledTonalButton(
+                    onClick = { onToggleParty(mon.uid) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier =
+                      Modifier.weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("move_to_party_${mon.uid}"),
+                  ) {
+                    Text(
+                      text = "Add to Party",
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                  OutlinedButton(
+                    onClick = { onTransferPokemon(mon.uid) },
+                    border = BorderStroke(1.dp, CrimsonOrb.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonOrb),
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(48.dp).testTag("transfer_storage_${mon.uid}"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Filled.Send,
+                      contentDescription = "Transfer ${mon.displayName} to Professor",
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                }
+              }
+            } else {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                PokemonArtwork(
+                  imageUrl = mon.artworkUrl,
+                  name = mon.displayName,
+                  primaryType = mon.primaryType,
+                  size = 64.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "${mon.displayName} • Lv.${mon.level}",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text = "Caught in ${mon.caughtBiome}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledTonalButton(
+                  onClick = { onToggleParty(mon.uid) },
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                  modifier =
+                    Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                      .testTag("move_to_party_${mon.uid}"),
+                ) {
+                  Text(
+                    text = "Add to Party",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                OutlinedButton(
+                  onClick = { onTransferPokemon(mon.uid) },
+                  border = BorderStroke(1.dp, CrimsonOrb.copy(alpha = 0.7f)),
+                  colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonOrb),
+                  contentPadding = PaddingValues(0.dp),
+                  modifier = Modifier.size(48.dp).testTag("transfer_storage_${mon.uid}"),
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = "Transfer ${mon.displayName} to Professor",
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
             }
           }
         }

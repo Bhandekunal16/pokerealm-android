@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ internal fun PokeRealmWorldTabHost(
   isOnline: Boolean,
   isSyncing: Boolean,
   immersiveMode: Boolean,
+  hudWindowInsets: WindowInsets = WindowInsets(0),
   regionProgressStates: List<RegionProgressState>,
   worldMode: WorldExplorationMode,
   advSubScreen: AdventureSubScreen,
@@ -61,7 +63,10 @@ internal fun PokeRealmWorldTabHost(
   onOpenPvpBattle: () -> Unit,
 ) {
   Column(modifier = Modifier.fillMaxSize()) {
-    if (!(worldMode == WorldExplorationMode.ADVENTURE && advSubScreen == AdventureSubScreen.EXPLORE && immersiveMode)) {
+    val isExploringMap =
+      worldMode == WorldExplorationMode.CLASSIC ||
+        (worldMode == WorldExplorationMode.ADVENTURE && advSubScreen == AdventureSubScreen.EXPLORE)
+    if (!isExploringMap) {
       WorldModeSwitcherBar(
         selectedMode = worldMode,
         onSelectMode = adventureViewModel::setWorldMode,
@@ -79,6 +84,7 @@ internal fun PokeRealmWorldTabHost(
             isOnline = isOnline,
             isSyncing = isSyncing,
             immersiveMode = immersiveMode,
+            hudWindowInsets = hudWindowInsets,
             regionProgressStates = regionProgressStates,
             onMove = viewModel::movePlayer,
             onStopMoving = viewModel::stopPlayerMovement,
@@ -89,6 +95,7 @@ internal fun PokeRealmWorldTabHost(
             onOpenMart = viewModel::openStore,
             onOpenSettings = viewModel::openSettings,
             onToggleImmersive = { viewModel.setImmersiveMode(!immersiveMode) },
+            onSwitchWorldMode = { adventureViewModel.setWorldMode(WorldExplorationMode.ADVENTURE) },
             onChallengeBoss = viewModel::startBossBattle,
             onOpenBag = { viewModel.selectTab(GameTab.BAG) },
             onOpenPvpBattle = onOpenPvpBattle,
@@ -123,6 +130,7 @@ internal fun PokeRealmWorldTabHost(
                 isOnline = isOnline,
                 isSyncing = isSyncing,
                 immersiveMode = immersiveMode,
+                hudWindowInsets = hudWindowInsets,
                 onMove = { dx, dy ->
                   adventureViewModel.movePlayer(
                     dx = dx,
@@ -158,6 +166,7 @@ internal fun PokeRealmWorldTabHost(
                 onOpenMart = viewModel::openStore,
                 onOpenSettings = viewModel::openSettings,
                 onToggleImmersive = { viewModel.setImmersiveMode(!immersiveMode) },
+                onSwitchWorldMode = { adventureViewModel.setWorldMode(WorldExplorationMode.CLASSIC) },
                 onOpenBag = { viewModel.selectTab(GameTab.BAG) },
                 onOpenPvpBattle = onOpenPvpBattle,
               )

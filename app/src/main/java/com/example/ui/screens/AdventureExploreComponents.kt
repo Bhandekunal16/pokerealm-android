@@ -38,6 +38,7 @@ import com.example.domain.model.OwnedPokemon
 import com.example.domain.model.TimeOfDay
 import com.example.domain.world.GameClockState
 import com.example.ui.components.ConnectivityBadge
+import com.example.ui.components.FloatingHudColors
 import com.example.ui.components.HpProgressBar
 import com.example.ui.theme.CrimsonOrb
 import com.example.ui.theme.EmeraldMeadow
@@ -199,16 +200,17 @@ internal fun ClockChip(
 ) {
   Surface(
     shape = RoundedCornerShape(50),
-    color = GoldenCompass.copy(alpha = 0.16f),
+    color = OverworldGlassSurface.copy(alpha = 0.88f),
+    border = BorderStroke(1.dp, GoldenCompass.copy(alpha = 0.55f)),
     modifier =
       Modifier.clip(RoundedCornerShape(50))
         .clickable(onClick = onClick)
         .testTag("time_of_day_chip"),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(3.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       Icon(
         imageVector =
@@ -216,11 +218,12 @@ internal fun ClockChip(
           else Icons.Filled.WbSunny,
         contentDescription = null,
         tint = GoldenCompass,
-        modifier = Modifier.size(11.dp),
+        modifier = Modifier.size(12.dp),
       )
       Text(
         text = formattedClockLabel,
         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+        fontWeight = FontWeight.SemiBold,
         color = GoldenCompass,
         maxLines = 1,
         softWrap = false,

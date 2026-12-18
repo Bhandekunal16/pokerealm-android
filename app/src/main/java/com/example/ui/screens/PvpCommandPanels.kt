@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -94,9 +95,11 @@ internal fun PvpMainCommandPanel(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+      val splitPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
       Button(
         onClick = onPokemon,
         enabled = canSwitch,
+        contentPadding = splitPadding,
         colors = ButtonDefaults.buttonColors(containerColor = EmeraldMeadow, contentColor = MidnightBg),
         shape = CommandButtonShape,
         modifier =
@@ -110,10 +113,18 @@ internal fun PvpMainCommandPanel(
           modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(6.dp))
-        Text("POKÉMON", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+        Text(
+          text = "POKÉMON",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.ExtraBold,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
       OutlinedButton(
         onClick = onForfeit,
+        contentPadding = splitPadding,
         shape = CommandButtonShape,
         border = BorderStroke(1.2.dp, HpRed.copy(alpha = 0.72f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = HpRed),
@@ -129,7 +140,15 @@ internal fun PvpMainCommandPanel(
           modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(6.dp))
-        Text("FORFEIT", style = MaterialTheme.typography.labelLarge, color = HpRed, fontWeight = FontWeight.Bold)
+        Text(
+          text = "FORFEIT",
+          style = MaterialTheme.typography.labelLarge,
+          color = HpRed,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }
@@ -240,6 +259,7 @@ internal fun PvpMoveSelectionPanel(
                       verticalAlignment = Alignment.CenterVertically,
                     ) {
                       TypeBadge(type = move.type)
+                      Spacer(Modifier.width(4.dp))
                       Text(
                         text =
                           buildString {
@@ -249,6 +269,7 @@ internal fun PvpMoveSelectionPanel(
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                       )
                     }
                   }

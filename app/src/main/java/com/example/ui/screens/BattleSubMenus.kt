@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -203,13 +205,14 @@ internal fun BattleOutcomeBanner(
       )
     }
     if (battle.outcome == BattleOutcome.VICTORY && (battle.earnedExp > 0 || battle.earnedCoins > 0 || battle.playerLeveledUp)) {
-      Row(
+      @OptIn(ExperimentalLayoutApi::class)
+      FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         if (battle.earnedExp > 0) {
           Surface(
-            modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(10.dp),
             color = ExpCyan.copy(alpha = 0.2f),
             border = BorderStroke(1.dp, ExpCyan.copy(alpha = 0.65f)),
@@ -219,13 +222,13 @@ internal fun BattleOutcomeBanner(
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.ExtraBold,
               color = ExpCyan,
+              maxLines = 1,
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             )
           }
         }
         if (battle.earnedCoins > 0) {
           Surface(
-            modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(10.dp),
             color = GoldenCompass.copy(alpha = 0.2f),
             border = BorderStroke(1.dp, GoldenCompass.copy(alpha = 0.65f)),
@@ -235,6 +238,7 @@ internal fun BattleOutcomeBanner(
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.ExtraBold,
               color = GoldenCompass,
+              maxLines = 1,
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             )
           }
@@ -255,6 +259,7 @@ internal fun BattleOutcomeBanner(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = MidnightBg,
+                maxLines = 1,
               )
             }
           }
@@ -287,6 +292,8 @@ internal fun BattleOutcomeBanner(
         text = buttonLabel,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }

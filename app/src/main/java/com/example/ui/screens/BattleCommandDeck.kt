@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -65,6 +66,7 @@ internal fun BattleMainCommandGrid(
   onSelectSubMenu: (BattleSubMenu) -> Unit,
   onRun: () -> Unit,
 ) {
+  val buttonPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -73,24 +75,40 @@ internal fun BattleMainCommandGrid(
       Button(
         onClick = { onSelectSubMenu(BattleSubMenu.FIGHT) },
         enabled = battle.isPlayerTurn && !battle.isAnimating,
+        contentPadding = buttonPadding,
         modifier = Modifier.weight(1f).height(52.dp).testTag("battle_fight_button"),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(containerColor = CrimsonOrb, contentColor = Color.White),
       ) {
         Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("FIGHT", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+          text = "FIGHT",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
       Button(
         onClick = { onSelectSubMenu(BattleSubMenu.PARTY) },
         enabled = battle.isPlayerTurn && !battle.isAnimating,
+        contentPadding = buttonPadding,
         modifier = Modifier.weight(1f).height(52.dp).testTag("battle_party_button"),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(containerColor = EmeraldMeadow, contentColor = MidnightBg),
       ) {
         Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("POKÉMON", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+          text = "POKÉMON",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
     Row(
@@ -100,18 +118,27 @@ internal fun BattleMainCommandGrid(
       Button(
         onClick = { onSelectSubMenu(BattleSubMenu.BAG) },
         enabled = battle.isPlayerTurn && !battle.isAnimating,
+        contentPadding = buttonPadding,
         modifier = Modifier.weight(1f).height(52.dp).testTag("battle_bag_button"),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(containerColor = GoldenCompass, contentColor = MidnightBg),
       ) {
         Icon(Icons.Filled.Backpack, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("BAG", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+          text = "BAG",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
       val canRun = !battle.isTrainerBattle && battle.isPlayerTurn && !battle.isAnimating
       OutlinedButton(
         onClick = onRun,
         enabled = canRun,
+        contentPadding = buttonPadding,
         modifier = Modifier.weight(1f).height(52.dp).testTag("battle_run_button"),
         shape = MaterialTheme.shapes.medium,
         border =
@@ -135,6 +162,9 @@ internal fun BattleMainCommandGrid(
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
           color = if (battle.isTrainerBattle) Color.Gray else Color.White,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -234,6 +264,7 @@ internal fun BattleFightMenu(
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   TypeBadge(move.type)
+                  Spacer(modifier = Modifier.width(4.dp))
                   val powerTxt = if (move.power > 0) "P:${move.power}" else "STA"
                   val accTxt = if (move.neverMisses) "∞" else "${move.accuracy}%"
                   val ppColor =
@@ -248,6 +279,7 @@ internal fun BattleFightMenu(
                     fontWeight = if (move.currentPp <= 0) FontWeight.Bold else FontWeight.Medium,
                     color = ppColor,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                   )
                 }
               }

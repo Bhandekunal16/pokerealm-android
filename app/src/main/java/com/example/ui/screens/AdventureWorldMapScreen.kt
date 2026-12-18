@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,6 +78,7 @@ import com.example.ui.theme.GoldenCompass
 import com.example.ui.theme.SapphireSky
 import com.example.ui.theme.adaptiveAccent
 import com.example.ui.theme.pokemonTypeColor
+import com.example.ui.theme.rememberAdaptiveLayoutMetrics
 import kotlin.math.hypot
 
 fun environmentAccentColor(env: AdventureEnvironmentType): Color =
@@ -111,48 +116,26 @@ fun AdventureWorldMapScreen(
   val emeraldText = adaptiveAccent(EmeraldMeadow)
   val goldText = adaptiveAccent(GoldenCompass)
 
-  Column(
-    modifier =
-      Modifier.fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
+  BoxWithConstraints(
+    modifier = Modifier.fillMaxSize(),
+    contentAlignment = Alignment.TopCenter,
   ) {
-    Column(
-      modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          IconButton(
-            onClick = onBack,
-            modifier = Modifier.minimumInteractiveComponentSize().testTag("world_map_back_button"),
-          ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Explore")
-          }
-          Column {
-            Text(stringResource(R.string.map_title), style = MaterialTheme.typography.titleLarge)
-            Text(
-              "Discovered ${progress.discoveredLocationIds.size}/${locations.size} regions",
-              style = MaterialTheme.typography.bodySmall,
-              color = emeraldText,
-            )
-          }
-        }
-        Icon(Icons.Filled.Map, contentDescription = null, tint = goldText)
-      }
+    val metrics = rememberAdaptiveLayoutMetrics()
 
+    val mapCard: @Composable (Modifier) -> Unit = { cardModifier ->
       Card(
+        modifier = cardModifier,
         shape = MaterialTheme.shapes.extraLarge,
         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
       ) {
         BoxWithConstraints(
-          modifier = Modifier.fillMaxWidth().aspectRatio(1.15f),
+          modifier =
+            if (metrics.isTwoColumnLandscape) {
+              Modifier.fillMaxWidth().heightIn(min = 210.dp, max = (metrics.maxHeight - 130.dp).coerceAtLeast(210.dp))
+            } else {
+              Modifier.fillMaxWidth().aspectRatio(1.15f)
+            },
         ) {
           val mapWidth = maxWidth
           val mapHeight = maxHeight
@@ -298,7 +281,9 @@ fun AdventureWorldMapScreen(
           }
         }
       }
+    }
 
+    val chipsStrip: @Composable () -> Unit = {
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -307,12 +292,14 @@ fun AdventureWorldMapScreen(
           FilterChip(
             selected = loc.id == selectedLocation.id,
             onClick = { selectedId = loc.id },
-            label = { Text(loc.name, style = MaterialTheme.typography.labelMedium) },
-            modifier = Modifier.testTag("map_node_${loc.id}"),
+            label = { Text(loc.name, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_node_${loc.id}"),
           )
         }
       }
+    }
 
+    val regionDetailCard: @Composable () -> Unit = {
       Card(
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -324,7 +311,7 @@ fun AdventureWorldMapScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
               Text(selectedLocation.name, style = MaterialTheme.typography.titleLarge)
               Text(
                 selectedLocation.subtitle,
@@ -345,12 +332,17 @@ fun AdventureWorldMapScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = envTextColor,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               )
             }
           }
 
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          @OptIn(ExperimentalLayoutApi::class)
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
             selectedLocation.preferredTypes.take(4).forEach { typeName ->
               val tColor = pokemonTypeColor(typeName)
               val tTextColor = adaptiveAccent(tColor)
@@ -414,6 +406,83 @@ fun AdventureWorldMapScreen(
               overflow = TextOverflow.Ellipsis,
             )
           }
+        }
+      }
+    }
+
+    val headerRow: @Composable () -> Unit = {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          IconButton(
+            onClick = onBack,
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("world_map_back_button"),
+          ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Explore")
+          }
+          Column {
+            Text(stringResource(R.string.map_title), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+              "Discovered ${progress.discoveredLocationIds.size}/${locations.size} regions",
+              style = MaterialTheme.typography.bodySmall,
+              color = emeraldText,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+        Icon(Icons.Filled.Map, contentDescription = null, tint = goldText)
+      }
+    }
+
+    if (metrics.isTwoColumnLandscape) {
+      Column(
+        modifier = Modifier.widthIn(max = 1040.dp).fillMaxSize().padding(horizontal = metrics.horizontalPadding, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        headerRow()
+        Row(
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Column(
+            modifier = Modifier.weight(1.08f).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            mapCard(Modifier.fillMaxWidth().weight(1f, fill = false))
+            chipsStrip()
+          }
+          Column(
+            modifier = Modifier.weight(0.92f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            regionDetailCard()
+          }
+        }
+      }
+    } else {
+      Column(
+        modifier =
+          Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = metrics.horizontalPadding, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Column(
+          modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          headerRow()
+          mapCard(Modifier.fillMaxWidth())
+          chipsStrip()
+          regionDetailCard()
         }
       }
     }
